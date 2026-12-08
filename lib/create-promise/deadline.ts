@@ -1,22 +1,23 @@
 import { seoulMidnight } from "@/lib/time/seoul";
 import { addDays, type DateRange } from "@/lib/create-promise/date-range";
 
-// 투표 마감 기본값 (TIME-13-02, DECISION_CONFLICTS R-16)
+// 투표 마감 기본값 (TIME-13-02, DECISION_CONFLICTS R-16). 약속행: 기본 시각을 23:59 → 18:00(오후 6시)으로 바꿈
 // 입력값은 한국 시간 벽시계 "YYYY-MM-DDTHH:mm"(datetime-local 형식)로 다루고 보낼 때 +09:00을 붙인다
 
-const DAY_END = "T23:59";
+const DEFAULT_HOUR = 18;
+const DEFAULT_TIME = `T${DEFAULT_HOUR}:00`;
 
-// 그 날짜 23:59(한국 시간) 시점
-function seoulAt2359(ymd: string): Date {
-  return new Date(seoulMidnight(ymd).getTime() + (23 * 60 + 59) * 60 * 1000);
+// 그 날짜 18:00(한국 시간) 시점
+function seoulAtDefault(ymd: string): Date {
+  return new Date(seoulMidnight(ymd).getTime() + DEFAULT_HOUR * 60 * 60 * 1000);
 }
 
-// 시작일 전날 23:59. 이미 지났으면 종료일 전날 23:59. 둘 다 지났으면 null
+// 시작일 전날 18:00. 이미 지났으면 종료일 전날 18:00. 둘 다 지났으면 null
 export function defaultDeadline(range: DateRange, now: Date): string | null {
   if (range.start === null || range.end === null) return null;
   for (const base of [range.start, range.end]) {
     const day = addDays(base, -1);
-    if (seoulAt2359(day).getTime() > now.getTime()) return `${day}${DAY_END}`;
+    if (seoulAtDefault(day).getTime() > now.getTime()) return `${day}${DEFAULT_TIME}`;
   }
   return null;
 }
