@@ -1,48 +1,125 @@
 @import "tailwindcss";
 
-/* Figma 약속 잡기 토큰 (docs/design/figma/components, 029에서 PNG 측정값으로 맞춤). 라이트 테마 하나만 쓴다
-   값은 여기에만 둔다. 컴포넌트는 bg-muted, rounded-control, h-field처럼 토큰 이름으로 쓴다 */
+/* 약속행 토큰 (yaksok_hs 디자인을 덧씌움, context/hs-skin-plan.md 1단계). 라이트 테마 하나만 쓴다
+   값은 여기에만 둔다. 컴포넌트는 bg-muted, rounded-control, h-field처럼 토큰 이름으로 쓴다
+   이전 값(029 Figma 측정값)은 각 줄 주석의 「이전」에 남긴다 */
 @theme {
   /* 색 */
-  --color-bg: #f6f8fc; /* 페이지 바탕 */
+  --color-bg: #f5f6f8; /* 페이지 바탕 (이전 #f6f8fc) */
   --color-paper: #ffffff; /* 카드·입력·버튼 바탕 */
-  --color-faint: #f8f9fc; /* 시간 칸 hover, 고를 수 없는 날짜 칸 */
-  --color-muted: #eef2f8; /* 비활성 버튼·입력, 안내(Notice), 지난 시간 칸, 히트맵 1단계 */
-  --color-line: #e2e7ef; /* 테두리 */
-  --color-text: #202b3c; /* 본문 글자, 알림(Toast) 바탕 */
-  --color-sub: #68758a; /* 보조·비활성 글자 */
-  --color-ink: #294baf; /* 눌림 버튼, 보조 버튼 글자, 로고, 히트맵 4단계 */
-  --color-blue: #4063d8; /* 주 버튼, 선택, 포커스 */
-  --color-blue-soft: #e6edff; /* 선택 탭·범위·배지, 히트맵 2단계 */
-  --color-danger: #b63838; /* 위험 버튼, 오류 테두리·글자 */
-  --color-scrim: rgb(32 43 60 / 0.28); /* 확인 창 뒤 덮개 */
+  --color-faint: #f0f3f9; /* 시간 칸 hover, 고를 수 없는 날짜 칸 (이전 #f8f9fc) */
+  --color-muted: #e8edf5; /* 비활성 버튼·입력, 안내(Notice), 지난 시간 칸, 히트맵 1단계 (이전 #eef2f8) */
+  --color-line: #cbd5e6; /* 테두리 (이전 #e2e7ef) */
+  --color-text: #1f2b43; /* 본문 글자, 알림(Toast) 바탕 (이전 #202b3c) */
+  --color-sub: #586780; /* 보조·비활성 글자 (이전 #68758a) */
+  --color-ink: #2b43c4; /* 눌림 버튼, 보조 버튼 글자, 히트맵 4단계 (이전 #294baf) */
+  --color-blue: #3854df; /* 주 버튼, 선택, 포커스 (이전 #4063d8) */
+  --color-blue-soft: #e7edff; /* 선택 탭·범위·배지, 히트맵 2단계 (이전 #e6edff) */
+  --color-danger: #cc201b; /* 위험 버튼, 오류 테두리·글자 (이전 #b63838) */
+  --color-scrim: rgb(31 43 67 / 0.28); /* 확인 창 뒤 덮개 */
 
   /* 모서리 */
-  --radius-control: 0.375rem; /* 버튼·스테퍼 (6px) */
+  --radius-control: 0.5rem; /* 버튼·스테퍼 (8px, 이전 6px) */
   --radius-field: 0.5rem; /* 입력란·배지·안내·날짜 칸·아이콘 버튼 (8px) */
-  --radius-card: 1rem; /* 카드·확인 창 (16px) */
+  --radius-card: 0.75rem; /* 카드·확인 창 (12px, 이전 16px) */
 
   /* 높이·폭 (h-control, h-field, w-icon, h-slot 등) */
   --spacing-control: 3rem; /* 버튼 48px */
-  --spacing-field: 3.25rem; /* 입력란 52px */
+  --spacing-field: 2.75rem; /* 입력란 44px (이전 52px, 약속행처럼 낮춤) */
   --spacing-icon: 2.75rem; /* 아이콘 버튼·달력 날짜 칸 44px */
   --spacing-slot: 1.875rem; /* 30분 칸 30px */
   --spacing-header: 5rem; /* 데스크톱 헤더 80px */
 
   /* 콘텐츠 폭 (max-w-page, max-w-card, max-w-dialog) */
   --container-page: 72.5rem; /* 1160px */
-  --container-card: 37.5rem; /* 600px */
+  --container-card: 30rem; /* 480px (이전 600px, 약속행 한 줄 폭) */
   --container-dialog: 33.75rem; /* 540px */
 
-  /* 그림자 */
-  --shadow-dialog: 0 16px 40px rgb(32 43 60 / 0.18);
+  /* 굵기: 나눔스퀘어라운드는 400·700·800만 있어 medium(500)이 400으로 보인다. 약속행처럼 700으로 */
+  --font-weight-medium: 700;
 
+  /* 그림자 */
+  --shadow-dialog: 0 16px 40px rgb(31 43 67 / 0.18);
+
+  /* 나눔스퀘어라운드는 app/layout.tsx의 next/font가 --font-nanum-square-round로 넣는다 */
   --font-sans:
-    "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    var(--font-nanum-square-round), "NanumSquareRound", "Apple SD Gothic Neo", "Malgun Gothic",
+    system-ui, sans-serif;
 }
 
 body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
+  /* 약속행: 한국어 단어 단위로 줄을 바꾼다. 띄어쓰기 없는 긴 글자(주소 등)는 넘치지 않게 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* 약속행: 제목은 한 단어가 줄 끝에서 쪼개지지 않게, 더 굵게(800) */
+h1,
+h2,
+h3 {
+  word-break: keep-all;
+  font-weight: 800;
+}
+
+/* 약속행 도장 찍기 (yaksok_hs stampPress): 크게 기울어 나타났다가 -9도로 눌린다. 움직임 줄이기 설정이면 바로 보인다 */
+@keyframes stamp-press {
+  0% {
+    opacity: 0;
+    transform: rotate(-18deg) scale(1.7);
+  }
+  55% {
+    opacity: 1;
+    transform: rotate(-9deg) scale(0.94);
+  }
+  75% {
+    transform: rotate(-9deg) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-9deg) scale(1);
+  }
+}
+.stamp-enter {
+  animation: stamp-press 650ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-enter {
+    animation: none;
+  }
+}
+
+/* 약속행 확정 도장 (yaksok_hs stampArrival): 위에서 크게 떨어져 -12도로 찍힌다 */
+@keyframes stamp-arrive {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) scale(2.6) rotate(-22deg);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  60% {
+    opacity: 0.95;
+    transform: translateY(1px) scale(0.94) rotate(-12deg);
+  }
+  78% {
+    opacity: 0.88;
+    transform: translateY(-1px) scale(1.035) rotate(-12deg);
+  }
+  100% {
+    opacity: 0.88;
+    transform: translateY(0) scale(1) rotate(-12deg);
+  }
+}
+.stamp-arrive {
+  opacity: 0.88;
+  transform: rotate(-12deg);
+  animation: stamp-arrive 650ms 80ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-arrive {
+    animation: none;
+  }
 }

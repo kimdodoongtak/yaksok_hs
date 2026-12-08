@@ -128,5 +128,5 @@ function escape(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// 화면 색 비교용: Tailwind 토큰 --color-danger(#b63838)
-export const DANGER_RGB = "rgb(182, 56, 56)";
+// 화면 색 비교용: Tailwind 토큰 --color-danger
+export const DANGER_RGB = "rgb(204, 32, 27)"; // 약속행 위험색 #cc201b (이전 zeus #b63838)

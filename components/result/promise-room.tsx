@@ -32,6 +32,7 @@ import {
   type Timed,
 } from "./api-types";
 import { ResultPanel } from "./result-panel";
+import { JourneyProgress } from "@/components/common/journey";
 
 // 참여 뒤 화면 (018). 상태 조회(STATE-API-01)를 SWR로 5초 폴링해 시간 입력·후보·결과 화면을 고른다
 // - 방장이 마감·확정하면 다른 참여자 화면도 다음 폴링에서 바뀐다
@@ -326,8 +327,13 @@ export function PromiseRoom({
 
   // 화면 위쪽: 방장 메뉴(현재 방장만) → 참여자 명단(모두). 내보내기는 방장·모집 중(마감 전)만
   const manager = canManage(me);
+  // 약속행 진행 단계: 시간 입력 = 모집, 후보 = 마감, 결과 = 확정 (화면 분기는 그대로, 보여 주기만)
+  const stage = view.kind === "result" ? 3 : view.kind === "candidates" ? 2 : 1;
   const top = (
     <>
+      <div className="mx-auto mb-6 max-w-card">
+        <JourneyProgress stage={stage} />
+      </div>
       {banner}
       {manager && detail && settings && (
         <HostMenu

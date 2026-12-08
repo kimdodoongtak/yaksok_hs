@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
-import { Button, Card, FIELD, FieldError, Notice } from "@/components/common/ui";
+import { JourneyProgress } from "@/components/common/journey";
+import { Button, FIELD, FieldError, Notice } from "@/components/common/ui";
 import { callApi, writeStorage } from "@/components/create-promise/api";
 import {
   createSetupRecord,
@@ -82,19 +83,29 @@ export function RegisterHostCard(props: {
     }
   }
 
+  // 약속행 방장 등록 배치 (yaksok_hs live-invitation): 진행 단계 → STEP 표시·제목·설명(바탕 위) → 흰 입력 카드
+  // 제목 문구·#nickname·#pin·버튼 이름은 zeus 그대로 둔다(E2E가 이 값으로 화면을 찾는다)
   return (
-    <Card center>
-      <h1 className="text-[28px] font-bold leading-snug">새 약속을 만들어 볼까요</h1>
-      <p className="mt-2 text-sub">닉네임과 PIN을 정하면 바로 약속 설정을 시작해요.</p>
+    <div className="mx-auto max-w-card">
+      <JourneyProgress stage={0} />
+      <p className="mt-7 text-xs font-bold text-blue">STEP 1 · 방장 등록</p>
+      <h1 className="mt-3 text-2xl leading-snug">새 약속을 만들어 볼까요</h1>
+      <p className="mt-3 text-sm leading-6 text-sub">
+        방장으로 등록하고 친구들과 만날 약속을 준비해요.
+      </p>
       {props.notice && (
         <Notice tone="info" role="alert" className="mt-4">
           {props.notice}
         </Notice>
       )}
 
-      <form onSubmit={submit} noValidate className="mt-6 space-y-5">
+      <form
+        onSubmit={submit}
+        noValidate
+        className="mt-6 space-y-5 rounded-card border border-line bg-paper p-5"
+      >
         <div>
-          <label htmlFor="nickname" className="mb-2 block text-sm font-medium">
+          <label htmlFor="nickname" className="mb-2 block text-sm font-bold">
             닉네임
           </label>
           <input
@@ -102,20 +113,22 @@ export function RegisterHostCard(props: {
             className={INPUT}
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder="닉네임을 입력하세요"
             autoComplete="nickname"
             aria-invalid={errors.nickname ? true : undefined}
-            aria-describedby={errors.nickname ? "nickname-error" : undefined}
+            aria-describedby={errors.nickname ? "nickname-error" : "nickname-hint"}
           />
           <FieldError id="nickname-error" message={errors.nickname} />
+          <p id="nickname-hint" className="mt-2 text-sm text-sub">
+            이모지 없이 2~12자로 입력해 주세요.
+          </p>
         </div>
         <div>
-          <label htmlFor="pin" className="mb-2 block text-sm font-medium">
-            내 응답 수정용 PIN (숫자 4자리)
+          <label htmlFor="pin" className="mb-2 block text-sm font-bold">
+            PIN
           </label>
           <input
             id="pin"
-            className={`${INPUT} !text-lg tracking-[0.4em]`}
+            className={INPUT}
             type="password"
             inputMode="numeric"
             pattern="[0-9]*"
@@ -123,13 +136,12 @@ export function RegisterHostCard(props: {
             autoComplete="off"
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder="••••"
             aria-invalid={errors.pin ? true : undefined}
             aria-describedby={errors.pin ? "pin-error" : "pin-hint"}
           />
           <FieldError id="pin-error" message={errors.pin} />
-          <p id="pin-hint" className="mt-2 text-xs text-sub">
-            다시 방문할 때 같은 닉네임과 PIN으로 응답을 수정해요.
+          <p id="pin-hint" className="mt-2 text-sm text-sub">
+            다시 들어올 때 사용할 숫자 4자리예요.
           </p>
         </div>
         <Button type="submit" disabled={pending}>
@@ -141,6 +153,6 @@ export function RegisterHostCard(props: {
           </p>
         )}
       </form>
-    </Card>
+    </div>
   );
 }

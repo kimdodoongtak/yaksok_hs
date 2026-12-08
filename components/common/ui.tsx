@@ -1,20 +1,38 @@
 import Link from "next/link";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { IdentityLabel, IdentityProvider } from "./identity";
+import { StatusStamp, type StampKind } from "@/components/common/stamp";
+import { JourneyProgress, type JourneyStage } from "@/components/common/journey";
 
 // 공통 화면 조각 (Figma Buttons·Form fields·Feedback 컴포넌트 기준, 029에서 PNG 측정값으로 맞춤)
 // 색·크기·모서리는 app/globals.css 토큰만 쓴다
 
+// 약속행 헤더: 흰 띠 없이 페이지 바탕 위에 신호등 로고(yaksok_hs 「brand-signal」)를 둔다. 폭은 본문과 맞춘다
 export function Header() {
   return (
-    <header className="border-b border-line bg-paper">
-      <div className="flex h-14 items-center justify-between gap-4 px-4 sm:h-header sm:px-6">
-        <Link href="/" className="shrink-0 text-xl font-bold text-ink">
-          ✓ 약속 잡기
+    <header>
+      <div className="mx-auto flex h-14 w-full max-w-page items-center justify-between gap-4 px-4 sm:h-header sm:px-6">
+        <Link
+          href="/"
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-control text-lg font-extrabold text-text ${FOCUS_RING}`}
+        >
+          <BrandSignal />
+          약속행
         </Link>
         <IdentityLabel />
       </div>
     </header>
+  );
+}
+
+// 신호등 로고: 남색 막대 안에 불 세 개, 맨 위만 파랑
+function BrandSignal() {
+  return (
+    <span aria-hidden="true" className="grid w-3.5 gap-0.5 rounded-[5px] bg-text p-[3px]">
+      <i className="block size-2 rounded-full bg-blue" />
+      <i className="block size-2 rounded-full bg-[#575750]" />
+      <i className="block size-2 rounded-full bg-[#575750]" />
+    </span>
   );
 }
 
@@ -41,7 +59,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-card border border-line bg-paper p-6 sm:p-8 ${
+      className={`rounded-card border border-line bg-paper p-5 ${
         center ? "mx-auto max-w-card sm:mt-10" : ""
       } ${className}`}
     >
@@ -75,7 +93,7 @@ export function Button({ variant = "primary", className = "", ...props }: Button
     <button
       type="button"
       {...props}
-      className={`flex h-control w-full items-center justify-center rounded-control px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:bg-muted disabled:text-sub ${FOCUS_RING} ${VARIANT[variant]} ${className}`}
+      className={`flex h-control w-full items-center justify-center rounded-control px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:bg-muted disabled:text-sub ${FOCUS_RING} ${VARIANT[variant]} ${className}`}
     />
   );
 }
@@ -93,7 +111,7 @@ export function IconButton({ className = "", ...props }: ButtonHTMLAttributes<HT
 
 // 입력란 52px. 글자는 휴대폰에서 16px(14px 이하면 iOS가 화면을 확대한다), 넓은 화면에서 14px
 export const FIELD =
-  "h-field w-full rounded-field border border-line bg-paper px-4 text-base outline-none focus:border-blue aria-invalid:border-danger aria-invalid:text-danger disabled:bg-muted disabled:text-sub sm:text-sm";
+  "h-field w-full rounded-field border border-line bg-bg px-4 text-base outline-none focus:border-blue focus:bg-paper aria-invalid:border-danger aria-invalid:text-danger disabled:bg-muted disabled:text-sub sm:text-sm";
 
 export function FieldError({ id, message }: { id: string; message: string | null | undefined }) {
   if (!message) return null;
@@ -184,15 +202,29 @@ export function NoticeCard({
   title,
   body,
   action,
+  stamp,
+  stage,
 }: {
   title: string;
   body: ReactNode;
   action?: ReactNode;
+  stamp?: StampKind; // 끝난 상태(취소·만료·잘못된 링크)에만 약속행 도장을 찍는다
+  stage?: JourneyStage; // 약속행 진행 단계 (설정 중 대기 = 발권, 마감 안내 = 마감)
 }) {
   return (
-    <Card center>
+    <Card center className={stamp ? "px-6 pt-10 pb-6 text-center" : ""}>
+      {stage !== undefined && (
+        <div className="mb-7">
+          <JourneyProgress stage={stage} />
+        </div>
+      )}
+      {stamp && (
+        <div className="mb-8">
+          <StatusStamp kind={stamp} />
+        </div>
+      )}
       <h1 className="text-xl font-bold">{title}</h1>
-      <div className="mt-2 text-sub">{body}</div>
+      <div className="mt-3 text-sm leading-6 text-sub">{body}</div>
       {action && <div className="mt-6">{action}</div>}
     </Card>
   );
@@ -203,7 +235,7 @@ export function LinkButton({ href, children }: { href: string; children: ReactNo
   return (
     <Link
       href={href}
-      className={`flex h-control w-full items-center justify-center rounded-control border border-line bg-paper text-sm font-medium text-ink hover:bg-faint ${FOCUS_RING}`}
+      className={`flex h-control w-full items-center justify-center rounded-control border border-line bg-paper text-sm font-bold text-ink hover:bg-faint ${FOCUS_RING}`}
     >
       {children}
     </Link>

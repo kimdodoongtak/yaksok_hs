@@ -1,20 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type SubmitEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent, type ReactNode } from "react";
 import { useHeaderIdentity, type Identity } from "@/components/common/identity";
-import { Badge, Button, Card, FIELD, FieldError, Notice } from "@/components/common/ui";
+import { JourneyProgress } from "@/components/common/journey";
+import { Badge, Button, FIELD, FieldError, Notice } from "@/components/common/ui";
 import { callApi, type StartedSettings } from "@/components/create-promise/api";
 import { Calendar } from "@/components/create-promise/calendar";
+import { DeadlinePicker } from "@/components/create-promise/deadline-picker";
 import { LeaveControl } from "@/components/leave/leave-panel";
 import { formatCountdown, isUrgent, remainingMs } from "@/lib/create-promise/countdown";
 import { addDays, selectDate, type DateRange } from "@/lib/create-promise/date-range";
 import { resolveDeadline, toDeadlinePayload } from "@/lib/create-promise/deadline";
-import {
-  formatDailyRange,
-  formatDateRange,
-  formatDeadline,
-  formatDuration,
-} from "@/lib/create-promise/format";
+import { formatDuration } from "@/lib/create-promise/format";
 import { classifyStartFailure, type SetupField } from "@/lib/create-promise/start-failure";
 import {
   DEFAULT_DURATION_MINUTES,
@@ -176,230 +173,355 @@ export function SetupForm(props: {
   }
 
   const durationMax = endMinute - startMinute;
-  const deadlineMax = range.end ? `${addDays(range.end, -1)}T23:59` : undefined;
+  const firstStart = startTimeOptions()[0];
+  const lastStart = startTimeOptions().at(-1)!;
+  const endOptions = endTimeOptions(startMinute);
 
+  const countdown =
+    left === null ? (
+      // 다른 기기·저장소 삭제로 경과 시간 기준값이 없다. 남은 시간은 서버만 알며 만료는 410으로 판정한다
+      <Badge size="status">등록 후 10분 안에 설정을 마쳐야 합니다</Badge>
+    ) : (
+      <span role="timer" aria-live="off">
+        <Badge size="status" tone={isUrgent(left) ? "danger" : "blue"}>
+          설정 시간 {formatCountdown(left)} 남음
+        </Badge>
+      </span>
+    );
+
+  // 약속행 설정 배치 (yaksok_hs 설정 화면 모양): 진행 단계 → 제목·남은 시간 → 흰 카드 한 장에 모든 항목
+  // 한 페이지로 둔다(사용자 결정). zeus 그대로: 펼친 달력, 설정 시간 카운트다운, 투표 마감 입력(자동 기본값 + 직접 수정)
   return (
-    <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[280px_1fr] lg:gap-10">
-      <aside className="space-y-4">
-        <div className="hidden lg:block">
-          <h1 className="text-[28px] font-bold leading-snug">우리 언제 만날까요?</h1>
-          <p className="mt-2 text-sub">날짜 범위와 인원을 정하고 친구들에게 링크를 보내세요.</p>
-        </div>
-        <Preview
-          range={range}
-          limit={limit}
-          daily={formatDailyRange(startMinute, endMinute)}
-          duration={formatDuration(duration)}
-          deadline={deadline}
-        />
-      </aside>
-
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[28px] font-bold leading-snug">새 약속 만들기</h2>
-          {left === null ? (
-            // 다른 기기·저장소 삭제로 경과 시간 기준값이 없다. 남은 시간은 서버만 알며 만료는 410으로 판정한다
-            <Badge size="status">등록 후 10분 안에 설정을 마쳐야 합니다</Badge>
-          ) : (
-            <span role="timer" aria-live="off">
-              <Badge size="status" tone={isUrgent(left) ? "danger" : "blue"}>
-                설정 시간 {formatCountdown(left)} 남음
-              </Badge>
-            </span>
-          )}
-        </div>
-
-        <Section title="① 날짜 범위">
-          <div className="mb-3 grid grid-cols-2 gap-3 text-sm">
-            <ReadOnlyValue label="시작" value={range.start ?? "선택 전"} />
-            <ReadOnlyValue label="종료" value={range.end ?? "선택 전"} />
-          </div>
-          {/* 01-6: 넓은 화면은 달력 반 폭 + 오른쪽 사용법(Figma 01). 좁은 화면은 달력 아래 한 줄 */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,26rem)_1fr] lg:gap-8">
-            <Calendar
-              today={today}
-              range={range}
-              onSelect={pickDate}
-              invalid={!!errors.dateRange}
-            />
-            <div className="text-sub lg:pt-6">
-              <p className="hidden text-xl font-bold leading-snug text-text lg:block">
-                원하는 날짜를
-                <br />
-                골라 주세요
-              </p>
-              <ul className="hidden space-y-1 lg:mt-4 lg:block">
-                <li>‹ / › 이전·다음 달</li>
-                <li>첫 클릭 시작일 선택</li>
-                <li>두 번째 클릭 종료일 선택</li>
-                <li>파란 영역 입력 가능한 날짜</li>
-              </ul>
-              <p className="text-xs lg:mt-4">
-                <span className="lg:hidden">첫 클릭 시작일, 두 번째 클릭 종료일 · </span>
-                최대 오늘부터 3개월까지 고를 수 있어요
-              </p>
-            </div>
-          </div>
+    <form onSubmit={submit} noValidate className="mx-auto max-w-card">
+      <JourneyProgress stage={0} />
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h1 className="text-2xl leading-snug">새 약속 만들기</h1>
+        {countdown}
+      </div>
+      <p className="mt-2 text-sm leading-6 text-sub">
+        {props.identity ? `${props.identity.nickname}님, ` : ""}약속을 설정해 주세요.
+      </p>
+      <div className="mt-6 divide-y divide-line rounded-card border border-line bg-paper px-5 sm:px-6">
+        <Group title="약속 날짜" desc="시작일과 종료일을 차례로 눌러 주세요.">
+          <p
+            className={`mb-4 rounded-field bg-bg px-4 py-3 ${range.start ? "text-base font-extrabold tabular-nums min-[360px]:text-lg" : "text-sm text-sub"}`}
+          >
+            {rangeText(range)}
+          </p>
+          <Calendar
+            today={today}
+            range={range}
+            onSelect={pickDate}
+            invalid={!!errors.dateRange}
+            framed={false}
+          />
+          <p className="mt-3 text-xs leading-5 text-sub">오늘부터 3개월 안에서 고를 수 있어요.</p>
           {dateNotice && (
             <Notice tone="attention" role="status" className="mt-2">
               {dateNotice}
             </Notice>
           )}
           <FieldError id="dateRange-error" message={errors.dateRange} />
-        </Section>
+        </Group>
 
-        <Section title="② 하루 시간 범위">
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <select
-              aria-label="하루 시작 시각"
-              className={SELECT}
-              value={startMinute}
-              onChange={(e) => {
-                const start = Number(e.target.value);
+        <Group title="약속 시간대" desc="이 시간대 안에서 친구들이 가능한 시간을 골라요.">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+            <TimeSpinner
+              label="시작"
+              minute={startMinute}
+              onUp={() => {
+                const start = startMinute + SLOT_MINUTES;
                 applyDailyRange(start, endAfterStartChange(start, endMinute));
               }}
-            >
-              {startTimeOptions().map((m) => (
-                <option key={m} value={m}>
-                  {minuteToTime(m)}
-                </option>
-              ))}
-            </select>
-            <span className="text-sub">~</span>
-            <select
-              aria-label="하루 종료 시각"
-              className={SELECT}
-              value={endMinute}
-              onChange={(e) => applyDailyRange(startMinute, Number(e.target.value))}
-            >
-              {endTimeOptions(startMinute).map((m) => (
-                <option key={m} value={m}>
-                  {minuteToTime(m)}
-                </option>
-              ))}
-            </select>
+              onDown={() => {
+                const start = startMinute - SLOT_MINUTES;
+                applyDailyRange(start, endAfterStartChange(start, endMinute));
+              }}
+              upDisabled={startMinute >= lastStart}
+              downDisabled={startMinute <= firstStart}
+            />
+            <span aria-hidden="true" className="text-sub">
+              →
+            </span>
+            <TimeSpinner
+              label="종료"
+              minute={endMinute}
+              onUp={() => applyDailyRange(startMinute, endMinute + SLOT_MINUTES)}
+              onDown={() => applyDailyRange(startMinute, endMinute - SLOT_MINUTES)}
+              upDisabled={endMinute >= endOptions.at(-1)!}
+              downDisabled={endMinute <= endOptions[0]}
+            />
           </div>
           <FieldError id="dailyTimeRange-error" message={errors.dailyTimeRange} />
-        </Section>
+        </Group>
 
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Section title="③ 소요 시간">
-            <Stepper
-              label="소요 시간"
-              value={formatDuration(duration)}
-              onMinus={() => {
-                setDuration(stepDuration(duration, -SLOT_MINUTES, startMinute, endMinute));
-                clearError("durationMinutes");
-              }}
-              onPlus={() => {
-                setDuration(stepDuration(duration, SLOT_MINUTES, startMinute, endMinute));
-                clearError("durationMinutes");
-              }}
-              minusDisabled={duration <= SLOT_MINUTES}
-              plusDisabled={duration >= durationMax}
-            />
-            {durationNotice && (
-              <Notice tone="attention" role="status" className="mt-2">
-                {DURATION_SHRUNK_NOTICE}
-              </Notice>
-            )}
-            <FieldError id="durationMinutes-error" message={errors.durationMinutes} />
-          </Section>
+        <Group title="최소 소요 시간" desc="이 시간 이상 함께할 수 있는 구간을 찾아요.">
+          <DurationSpinner
+            minutes={duration}
+            onUp={() => {
+              setDuration(stepDuration(duration, SLOT_MINUTES, startMinute, endMinute));
+              clearError("durationMinutes");
+            }}
+            onDown={() => {
+              setDuration(stepDuration(duration, -SLOT_MINUTES, startMinute, endMinute));
+              clearError("durationMinutes");
+            }}
+            upDisabled={duration >= durationMax}
+            downDisabled={duration <= SLOT_MINUTES}
+          />
+          {durationNotice && (
+            <Notice tone="attention" role="status" className="mt-2">
+              {DURATION_SHRUNK_NOTICE}
+            </Notice>
+          )}
+          <FieldError id="durationMinutes-error" message={errors.durationMinutes} />
+        </Group>
 
-          <Section title="④ 정원 (방장 포함)">
-            <Stepper
-              label="정원"
-              value={
-                <input
-                  aria-label="정원 직접 입력"
-                  inputMode="numeric"
-                  className="h-full w-10 bg-transparent text-right outline-none"
-                  value={limitText}
-                  onChange={(e) => setLimitText(e.target.value.replace(/\D/g, "").slice(0, 2))}
-                  onBlur={() => changeLimit(Number(limitText || PARTICIPANT_LIMIT_MIN))}
-                />
-              }
-              suffix="명"
+        <Group
+          title="정원"
+          aside={
+            <PillStepper
               onMinus={() => changeLimit(limit - 1)}
               onPlus={() => changeLimit(limit + 1)}
               minusDisabled={limit <= PARTICIPANT_LIMIT_MIN}
               plusDisabled={limit >= PARTICIPANT_LIMIT_MAX}
-            />
-            <FieldError id="participantLimit-error" message={errors.participantLimit} />
-          </Section>
-        </div>
+            >
+              <input
+                aria-label="정원 직접 입력"
+                inputMode="numeric"
+                className="h-full w-full bg-transparent text-center font-extrabold outline-none"
+                value={limitText}
+                onChange={(e) => setLimitText(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                onBlur={() => changeLimit(Number(limitText || PARTICIPANT_LIMIT_MIN))}
+              />
+            </PillStepper>
+          }
+        >
+          <p className="text-xs leading-5 text-sub">
+            방장을 포함해 {PARTICIPANT_LIMIT_MIN}~{PARTICIPANT_LIMIT_MAX}명까지 정할 수 있어요.
+            <br />
+            숫자를 눌러 직접 입력할 수도 있어요.
+          </p>
+          <FieldError id="participantLimit-error" message={errors.participantLimit} />
+        </Group>
 
-        <Section title="⑤ 투표 마감 (한국 시간)" hint="마감 후에는 응답을 수정할 수 없어요.">
-          <input
-            type="datetime-local"
-            aria-label="투표 마감 (한국 시간)"
-            className={SELECT}
-            value={deadline ?? ""}
-            min={`${today}T00:00`}
-            max={deadlineMax}
-            disabled={!range.end}
-            onChange={(e) => {
-              setDeadline(e.target.value || null);
+        <Group title="투표 마감" desc="마감 후에는 응답을 수정할 수 없어요.">
+          <DeadlinePicker
+            label="투표 마감 (한국 시간)"
+            value={deadline}
+            today={today}
+            maxDate={range.end ? addDays(range.end, -1) : null}
+            period={range.start && range.end ? { start: range.start, end: range.end } : null}
+            invalid={!!errors.votingDeadlineAt}
+            onChange={(value) => {
+              setDeadline(value);
               setDeadlineTouched(true);
               clearError("votingDeadlineAt");
             }}
           />
-          {!range.end && (
-            <p className="mt-1.5 text-xs text-sub">날짜 범위를 고르면 기본값이 채워져요.</p>
-          )}
-          <FieldError id="votingDeadlineAt-error" message={errors.votingDeadlineAt} />
-        </Section>
-
-        <Button type="submit" disabled={pending}>
-          {pending ? "저장하는 중…" : "설정 완료 · 초대 링크 만들기"}
-        </Button>
-        {formError && (
-          <p role="alert" className="text-sm text-danger">
-            {formError}
+          <p className="mt-2 text-xs leading-5 text-sub">
+            {range.end
+              ? "눌러서 마감 날짜와 시각을 바꿀 수 있어요."
+              : "약속 날짜를 고르면 마감이 자동으로 채워져요."}
           </p>
-        )}
+          <FieldError id="votingDeadlineAt-error" message={errors.votingDeadlineAt} />
+        </Group>
+      </div>
 
-        <div className="border-t border-line pt-4">
-          <LeaveControl
-            promiseId={promiseId}
-            buttonLabel="약속 만들기 그만두기"
-            resolveSituation={async () => ({ kind: "draft_host" })}
-            onLeft={() => props.onLeft(DRAFT_DISCARDED_NOTICE)}
-            onRelink={() => props.onReset(RELINK_NOTICE)}
-          />
-        </div>
+      <div className="mt-6">
+        <Button type="submit" disabled={pending}>
+          {pending ? "시작하는 중…" : "모집 시작"}
+        </Button>
+      </div>
+      {formError && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {formError}
+        </p>
+      )}
+
+      <div className="mt-12 mb-4">
+        <LeaveControl
+          promiseId={promiseId}
+          buttonLabel="약속 만들기 그만두기"
+          look="quiet"
+          hint="그만두면 지금 만들던 약속이 삭제돼요."
+          resolveSituation={async () => ({ kind: "draft_host" })}
+          onLeft={() => props.onLeft(DRAFT_DISCARDED_NOTICE)}
+          onRelink={() => props.onReset(RELINK_NOTICE)}
+        />
       </div>
     </form>
   );
 }
 
-function Preview(props: {
-  range: DateRange;
-  limit: number;
-  daily: string;
-  duration: string;
-  deadline: string | null;
-}) {
-  const { start, end } = props.range;
-  const dates =
-    start && end
-      ? formatDateRange(start, end)
-      : start
-        ? `${formatDateRange(start, start)}–?`
-        : "날짜 선택 전";
+const dotted = (ymd: string) => ymd.replaceAll("-", ".");
+
+function rangeText({ start, end }: DateRange): string {
+  if (start && end) return `${dotted(start)}\u00a0→ ${dotted(end)}`;
+  if (start) return `${dotted(start)} → 종료일을 골라 주세요`;
+  return "아직 고른 날짜가 없어요";
+}
+
+// 흰 카드 안의 한 묶음 (약속 날짜·하루 시간 범위·소요 시간·정원·투표 마감)
+function Group(props: { title: string; desc?: string; aside?: ReactNode; children: ReactNode }) {
+  const id = useId();
   return (
-    <Card className="!p-5 sm:!p-5">
-      <p className="text-sm font-medium text-ink">약속 미리보기</p>
-      <dl className="mt-3 space-y-1 text-sm text-sub">
-        <div>
-          {dates} · 방장 포함 {props.limit}명
-        </div>
-        <div>
-          하루 {props.daily} · {props.duration}
-        </div>
-        <div>{props.deadline ? `${formatDeadline(props.deadline)} 마감` : "마감 미정"}</div>
-      </dl>
-    </Card>
+    <div role="group" aria-labelledby={id} className="py-6">
+      <div className={`flex items-center justify-between gap-3 ${props.desc ? "mb-1" : "mb-4"}`}>
+        <h2 id={id} className="text-[15px]">
+          {props.title}
+        </h2>
+        {props.aside}
+      </div>
+      {props.desc && <p className="mb-4 text-xs leading-5 text-sub">{props.desc}</p>}
+      {props.children}
+    </div>
+  );
+}
+
+const SPIN =
+  "flex size-8 items-center justify-center rounded-control text-ink hover:bg-paper disabled:cursor-not-allowed disabled:text-sub/40 disabled:hover:bg-transparent";
+
+function Chevron({ up }: { up: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 ${up ? "" : "rotate-180"}`}>
+      <path d="M3.5 10 8 5.5 12.5 10" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+// 회색 칸 안의 큰 시각 + ▲▼ (30분씩)
+function TimeSpinner(props: {
+  label: string;
+  minute: number;
+  onUp: () => void;
+  onDown: () => void;
+  upDisabled: boolean;
+  downDisabled: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-between rounded-[14px] bg-bg py-2.5 pr-1 pl-3 min-[360px]:pr-1.5 min-[360px]:pl-4">
+      <div className="min-w-0">
+        <p className="text-xs text-sub">{props.label}</p>
+        <output
+          aria-label={`${props.label} 시각`}
+          className="block text-xl font-extrabold whitespace-nowrap tabular-nums min-[360px]:text-2xl"
+        >
+          {minuteToTime(props.minute)}
+        </output>
+      </div>
+      <div className="flex flex-col">
+        <button
+          type="button"
+          aria-label={`${props.label} 시각 30분 늦추기`}
+          className={SPIN}
+          onClick={props.onUp}
+          disabled={props.upDisabled}
+        >
+          <Chevron up />
+        </button>
+        <button
+          type="button"
+          aria-label={`${props.label} 시각 30분 앞당기기`}
+          className={SPIN}
+          onClick={props.onDown}
+          disabled={props.downDisabled}
+        >
+          <Chevron up={false} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// 시간·분 두 칸 + ▲▼ (30분씩). 버튼 이름은 zeus 그대로(소요 시간 늘리기·줄이기)
+function DurationSpinner(props: {
+  minutes: number;
+  onUp: () => void;
+  onDown: () => void;
+  upDisabled: boolean;
+  downDisabled: boolean;
+}) {
+  const hours = String(Math.floor(props.minutes / 60)).padStart(2, "0");
+  const mins = String(props.minutes % 60).padStart(2, "0");
+  return (
+    <div className="flex items-start gap-2">
+      <output
+        aria-label={`소요 시간 ${formatDuration(props.minutes)}`}
+        className="grid flex-1 grid-cols-2 gap-2"
+      >
+        {(
+          [
+            [hours, "시간"],
+            [mins, "분"],
+          ] as const
+        ).map(([value, unit]) => (
+          <span key={unit} className="block">
+            <span className="flex h-14 items-center justify-center rounded-field bg-bg text-3xl font-extrabold tabular-nums">
+              {value}
+            </span>
+            <span className="mt-1 block text-center text-xs text-sub">{unit}</span>
+          </span>
+        ))}
+      </output>
+      <div className="flex h-14 flex-col justify-center">
+        <button
+          type="button"
+          aria-label="소요 시간 늘리기"
+          className={SPIN}
+          onClick={props.onUp}
+          disabled={props.upDisabled}
+        >
+          <Chevron up />
+        </button>
+        <button
+          type="button"
+          aria-label="소요 시간 줄이기"
+          className={SPIN}
+          onClick={props.onDown}
+          disabled={props.downDisabled}
+        >
+          <Chevron up={false} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// 알약 모양 − [숫자] + (정원). 버튼 이름은 zeus 그대로(정원 줄이기·늘리기)
+function PillStepper(props: {
+  onMinus: () => void;
+  onPlus: () => void;
+  minusDisabled: boolean;
+  plusDisabled: boolean;
+  children: ReactNode;
+}) {
+  const round =
+    "flex size-9 items-center justify-center rounded-full text-lg text-ink hover:bg-paper disabled:cursor-not-allowed disabled:text-sub/40 disabled:hover:bg-transparent";
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-bg p-1">
+      <button
+        type="button"
+        aria-label="정원 줄이기"
+        className={round}
+        onClick={props.onMinus}
+        disabled={props.minusDisabled}
+      >
+        −
+      </button>
+      <span className="flex h-9 w-12 items-center justify-center rounded-full bg-paper">
+        {props.children}
+      </span>
+      <button
+        type="button"
+        aria-label="정원 늘리기"
+        className={round}
+        onClick={props.onPlus}
+        disabled={props.plusDisabled}
+      >
+        +
+      </button>
+    </div>
   );
 }
 

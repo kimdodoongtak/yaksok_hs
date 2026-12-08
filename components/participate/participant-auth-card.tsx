@@ -4,6 +4,7 @@ import { useState, type SubmitEvent } from "react";
 import { Button, Card, FIELD, FieldError } from "@/components/common/ui";
 import { callApi } from "@/components/create-promise/api";
 import { validateNickname } from "@/lib/member/nickname";
+import { JourneyProgress, type JourneyStage } from "@/components/common/journey";
 import {
   classifyLoginFailure,
   classifyRegisterFailure,
@@ -50,6 +51,7 @@ export function ParticipantAuthCard(props: {
   onReload: () => void; // 약속 상태가 바뀌었다
   onBlocked: (reason: BlockedReason) => void;
   onBack?: () => void;
+  stage?: JourneyStage; // 약속행 진행 단계 (참여 = 모집, 마감 뒤 로그인 = 마감)
 }) {
   const [mode, setMode] = useState<AuthMode>(props.initialMode);
   const [nickname, setNickname] = useState(props.initialNickname ?? "");
@@ -154,8 +156,13 @@ export function ParticipantAuthCard(props: {
 
   return (
     <Card center>
-      <h1 className="text-[28px] font-bold leading-snug">{props.title ?? text.title}</h1>
-      <p className="mt-2 text-sub">{props.intro ?? text.intro}</p>
+      {props.stage !== undefined && (
+        <div className="mb-7">
+          <JourneyProgress stage={props.stage} />
+        </div>
+      )}
+      <h1 className="text-[25px] leading-snug">{props.title ?? text.title}</h1>
+      <p className="mt-3 text-sm leading-6 text-sub">{props.intro ?? text.intro}</p>
 
       <form onSubmit={submit} noValidate className="mt-6 space-y-5">
         <div>
@@ -209,7 +216,7 @@ export function ParticipantAuthCard(props: {
           />
           <FieldError id="pin-error" message={errors.pin} />
           {mode === "register" && (
-            <p id="pin-hint" className="mt-2 text-xs text-sub">
+            <p id="pin-hint" className="mt-2 text-sm text-sub">
               다시 방문할 때 같은 닉네임과 PIN으로 응답을 수정해요.
             </p>
           )}

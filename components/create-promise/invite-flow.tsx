@@ -240,6 +240,7 @@ export function InviteFlow({ inviteToken }: { inviteToken: string }) {
           initialMode={view.mode}
           intro={view.notice ?? undefined}
           allowRegister
+          stage={1}
           onAuthenticated={afterAuth}
           onReload={afterAuth}
           onBlocked={onBlocked(view.promiseId)}
@@ -270,6 +271,7 @@ export function InviteFlow({ inviteToken }: { inviteToken: string }) {
     case "cancelled":
       return (
         <NoticeCard
+          stamp="cancelled"
           title="취소된 약속이에요"
           body={view.notice ?? "방장이 이 약속을 취소했어요."}
           action={<LinkButton href="/">새 약속 만들기</LinkButton>}
@@ -292,9 +294,19 @@ export function InviteFlow({ inviteToken }: { inviteToken: string }) {
       return <NoticeCard title={notice.title} body={notice.body} />;
     }
     case "invalid":
-      return <LinkProblem body="링크 주소를 다시 확인하거나 방장에게 새 링크를 요청해 주세요." />;
+      return (
+        <LinkProblem
+          stamp="invalid"
+          body="링크 주소를 다시 확인하거나 방장에게 새 링크를 요청해 주세요."
+        />
+      );
     case "expired":
-      return <LinkProblem body="사용 기간이 지난 링크예요. 방장에게 새 링크를 요청해 주세요." />;
+      return (
+        <LinkProblem
+          stamp="expired"
+          body="사용 기간이 지난 링크예요. 방장에게 새 링크를 요청해 주세요."
+        />
+      );
     case "error":
       return (
         <NoticeCard
@@ -327,6 +339,7 @@ function WaitingView(props: {
         initialMode="login"
         allowRegister={false}
         title="방장이신가요?"
+        stage={0}
         intro="약속을 만들 때 쓴 닉네임과 PIN으로 로그인하면 설정을 이어서 할 수 있어요."
         onAuthenticated={props.onAuthenticated}
         onReload={props.onReload}
@@ -337,6 +350,7 @@ function WaitingView(props: {
   }
   return (
     <NoticeCard
+      stage={0}
       title="방장이 약속을 설정 중입니다"
       body={
         <>
@@ -370,6 +384,7 @@ function LoginBehindNotice(props: {
         promiseId={props.promiseId}
         initialMode="login"
         allowRegister={false}
+        stage={2}
         onAuthenticated={props.onAuthenticated}
         onReload={props.onAuthenticated}
         onBlocked={props.onBlocked}
@@ -379,6 +394,7 @@ function LoginBehindNotice(props: {
   }
   return (
     <NoticeCard
+      stage={2}
       title={props.title}
       body={props.body}
       action={
@@ -391,9 +407,10 @@ function LoginBehindNotice(props: {
 }
 
 // Figma 22 "만료되거나 잘못된 링크". 제목은 같고 설명으로 404·410을 구분한다
-function LinkProblem({ body }: { body: string }) {
+function LinkProblem({ body, stamp }: { body: string; stamp: "invalid" | "expired" }) {
   return (
     <NoticeCard
+      stamp={stamp}
       title="만료되거나 잘못된 링크"
       body={body}
       action={<LinkButton href="/">처음으로</LinkButton>}

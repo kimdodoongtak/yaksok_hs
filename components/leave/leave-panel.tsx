@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/common/modal";
-import { Button, PANEL } from "@/components/common/ui";
+import { Button, FOCUS_RING, PANEL } from "@/components/common/ui";
 import { callApi } from "@/components/create-promise/api";
 import {
   leaveConfirm,
@@ -32,6 +32,8 @@ export function LeaveControl({
   onLeft,
   onRelink,
   buttonLabel = "약속 나가기",
+  look = "button",
+  hint,
 }: {
   promiseId: string;
   resolveSituation: () => Promise<LeaveSituation>;
@@ -39,6 +41,9 @@ export function LeaveControl({
   onLeft: (promiseCancelled: boolean) => void;
   onRelink: () => void;
   buttonLabel?: string;
+  // quiet: 약속행 설정 화면 맨 아래용 — 안내 한 줄 + 연한 빨간 테두리 알약 버튼. 기본(button)은 zeus 그대로
+  look?: "button" | "quiet";
+  hint?: string;
 }) {
   const [confirm, setConfirm] = useState<LeaveConfirm | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -81,14 +86,38 @@ export function LeaveControl({
   // 확인 창(029 공통 모달)은 버튼 위에 열린다. 요청 중에는 닫기·버튼을 막는다
   return (
     <>
-      <Button
-        variant="secondary"
-        className="!text-danger"
-        disabled={preparing || busy}
-        onClick={() => void open()}
-      >
-        {preparing ? "확인하는 중…" : buttonLabel}
-      </Button>
+      {look === "quiet" ? (
+        <div className="flex flex-col items-center gap-2.5 text-center">
+          {hint && <p className="text-xs leading-5 text-sub">{hint}</p>}
+          <button
+            type="button"
+            disabled={preparing || busy}
+            onClick={() => void open()}
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-bold text-danger ring-1 ring-danger/25 transition-colors hover:bg-danger/5 active:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
+              <path
+                d="M6 3H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1H6M10.5 5.5 13 8l-2.5 2.5M13 8H6.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {preparing ? "확인하는 중…" : buttonLabel}
+          </button>
+        </div>
+      ) : (
+        <Button
+          variant="secondary"
+          className="!text-danger"
+          disabled={preparing || busy}
+          onClick={() => void open()}
+        >
+          {preparing ? "확인하는 중…" : buttonLabel}
+        </Button>
+      )}
       <ConfirmDialog
         open={confirm !== null}
         tone="danger"

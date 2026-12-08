@@ -10,6 +10,7 @@ import {
   type ParticipantRow,
 } from "@/components/result/api-types";
 import { classifyRemoveFailure, type ManageAction } from "@/lib/manage/failure";
+import { AnimalAvatar } from "@/components/common/animal-avatar";
 
 // 참여자 명단 (MEMBER-API-06)과 내보내기 (MEMBER-API-08) (027)
 // - 모든 참여자가 본다. 등록순(서버 순서 그대로)·방장 표시·내 항목. 제출 여부는 API에 없어 보이지 않는다(MEMBER-08-02)
@@ -94,9 +95,12 @@ export function ParticipantListPanel({
             </p>
           ) : (
             <ol className="divide-y divide-line">
-              {list.participants.map((person) => (
+              {list.participants.map((person, index) => (
                 <li key={person.participantId} className="py-2">
-                  <div className="flex min-h-9 items-center gap-2">
+                  <div className="flex min-h-9 items-center gap-3">
+                    <span className="rounded-full bg-faint p-0.5">
+                      <AnimalAvatar index={index} size={32} />
+                    </span>
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {person.nickname}
                       {person.role === "host" && <Badge className="ml-1.5">방장</Badge>}

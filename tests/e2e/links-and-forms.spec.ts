@@ -112,12 +112,12 @@ test.describe("서버 422가 입력란에 표시", () => {
     const message = await rewriteBody(page, `**/api/v1/promises/${D.promiseId}/start`, {
       durationMinutes: 45,
     });
-    await page.getByRole("button", { name: "설정 완료 · 초대 링크 만들기" }).click();
+    await page.getByRole("button", { name: "모집 시작", exact: true }).click();
     await expect.poll(message).not.toBeNull();
     await expect(page.locator("#durationMinutes-error")).toHaveText(message()!);
     await expect(text(page, "새 약속 만들기"), "설정 화면 유지").toBeVisible();
     await page.unroute(`**/api/v1/promises/${D.promiseId}/start`);
-    await page.getByRole("button", { name: "설정 완료 · 초대 링크 만들기" }).click();
+    await page.getByRole("button", { name: "모집 시작", exact: true }).click();
     await expect(text(page, "약속이 만들어졌어요")).toBeVisible();
   });
 });

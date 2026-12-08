@@ -3,7 +3,7 @@ import { PageShell } from "@/components/common/ui";
 import { InviteFlow } from "@/components/create-promise/invite-flow";
 
 export const metadata: Metadata = {
-  title: "약속 잡기",
+  title: "약속행",
   // 초대 토큰이 담긴 주소가 검색에 노출되지 않게 한다
   robots: { index: false, follow: false },
 };

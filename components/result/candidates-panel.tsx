@@ -180,7 +180,7 @@ export function CandidatesPanel({
   return (
     <Panel>
       <h1 className="text-2xl font-bold leading-snug">응답이 마감됐어요</h1>
-      <p className="mt-2 text-sub">
+      <p className="mt-3 text-sm leading-6 text-sub">
         {canConfirm
           ? "함께 가능한 사람이 많은 순서예요. 확정할 시간을 골라 주세요."
           : "마감되어 시간을 바꿀 수 없어요. 함께 가능한 사람이 많은 순서이고, 방장이 이 중에서 최종 확정할 때까지 기다려 주세요."}

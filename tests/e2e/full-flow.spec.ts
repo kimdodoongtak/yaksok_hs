@@ -78,13 +78,15 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     promiseId = (await hostRes.json()).promiseId;
     await expect(text(hp, "새 약속 만들기")).toBeVisible();
     await expect(text(hp, "설정 시간")).toBeVisible();
-    // 날짜: 모레 ~ 4일 뒤 (마감 기본값 = 시작 전날 23:59)
+    // 날짜: 모레 ~ 4일 뒤 (마감 기본값 = 시작 전날 18:00, 약속행)
     await pickCalendarDay(hp, seoulDate(2));
     await pickCalendarDay(hp, seoulDate(4));
-    await expect(hp.getByLabel("투표 마감 (한국 시간)")).toHaveValue(
-      localOf(seoulDate(1), "23:59"),
+    // 약속행 마감 선택은 앱 달력 버튼이라 값은 data-value로 본다(형식은 datetime-local과 같다)
+    await expect(hp.getByLabel("투표 마감 (한국 시간)")).toHaveAttribute(
+      "data-value",
+      localOf(seoulDate(1), "18:00"),
     );
-    await hp.getByRole("button", { name: "설정 완료 · 초대 링크 만들기" }).click();
+    await hp.getByRole("button", { name: "모집 시작", exact: true }).click();
     await expect(text(hp, "약속이 만들어졌어요")).toBeVisible();
     inviteUrl = await hp.locator("#invite-url").inputValue();
     expect(inviteUrl).toBe(`${BASE}/p/${inviteToken}`);
