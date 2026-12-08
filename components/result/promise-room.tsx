@@ -33,6 +33,9 @@ import {
 } from "./api-types";
 import { ResultPanel } from "./result-panel";
 import { JourneyProgress } from "@/components/common/journey";
+import { RoomSidebarLayout } from "./room-sidebar";
+import { ScheduleCard } from "./schedule-card";
+import { SidebarSlotContext } from "./sidebar-slot";
 
 // 참여 뒤 화면 (018). 상태 조회(STATE-API-01)를 SWR로 5초 폴링해 시간 입력·후보·결과 화면을 고른다
 // - 방장이 마감·확정하면 다른 참여자 화면도 다음 폴링에서 바뀐다
@@ -62,6 +65,8 @@ export function PromiseRoom({
   onExit: (notice: string, mode: "register" | "login") => void;
 }) {
   const [me, setMe] = useState(initialMe);
+  // 사이드바 「내 참여 정보」의 제출 상태 자리(시간표가 채운다)
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   // 헤더의 "닉네임 · 역할"(029 G-2). 자동 승계로 /me가 바뀌면 같이 바뀐다
   useHeaderIdentity({ nickname: me.nickname, role: me.role });
   const [detail, setDetail] = useState<RoomDetail | null>(null);
@@ -329,32 +334,39 @@ export function PromiseRoom({
   const manager = canManage(me);
   // 약속행 진행 단계: 시간 입력 = 모집, 후보 = 마감, 결과 = 확정 (화면 분기는 그대로, 보여 주기만)
   const stage = view.kind === "result" ? 3 : view.kind === "candidates" ? 2 : 1;
+  const journey = (
+    <div className="mx-auto mb-6 max-w-card">
+      <JourneyProgress stage={stage} />
+    </div>
+  );
+  const hostMenu = manager && detail && settings && (
+    <HostMenu
+      promiseId={promiseId}
+      promiseStatus={detail.promiseStatus}
+      settings={settings}
+      activeCount={list?.currentParticipantCount ?? 0}
+      onClosed={onClosed}
+      onRoomAction={onAction}
+      onManageAction={onManage}
+      onSaved={onSaved}
+    />
+  );
+  const participants = (
+    <ParticipantListPanel
+      promiseId={promiseId}
+      list={list}
+      unstable={listUnstable}
+      canRemove={manager && view.kind === "input"}
+      onRemoved={onRemoved}
+      onAction={onManage}
+    />
+  );
   const top = (
     <>
-      <div className="mx-auto mb-6 max-w-card">
-        <JourneyProgress stage={stage} />
-      </div>
+      {journey}
       {banner}
-      {manager && detail && settings && (
-        <HostMenu
-          promiseId={promiseId}
-          promiseStatus={detail.promiseStatus}
-          settings={settings}
-          activeCount={list?.currentParticipantCount ?? 0}
-          onClosed={onClosed}
-          onRoomAction={onAction}
-          onManageAction={onManage}
-          onSaved={onSaved}
-        />
-      )}
-      <ParticipantListPanel
-        promiseId={promiseId}
-        list={list}
-        unstable={listUnstable}
-        canRemove={manager && view.kind === "input"}
-        onRemoved={onRemoved}
-        onAction={onManage}
-      />
+      {hostMenu}
+      {participants}
     </>
   );
 
@@ -378,16 +390,65 @@ export function PromiseRoom({
         </p>
       );
     case "input":
+      // 약속행 사이드바: 약속 일정(+방장 메뉴)·명단·내 참여를 옆(좁은 화면은 포스트잇 서랍)으로 모은다
       return (
         <>
-          {top}
-          <AvailabilityBoard promiseId={promiseId} me={me} onRelink={onRelink} />
-          {bottom}
+          {journey}
+          <RoomSidebarLayout
+            subtitle={`${me.nickname} · ${me.role === "host" ? "방장" : "참여자"}`}
+            side={
+              <>
+                {settings && (
+                  <ScheduleCard settings={settings} statusLabel="조율 중">
+                    {manager && detail && (
+                      <HostMenu
+                        embedded
+                        promiseId={promiseId}
+                        promiseStatus={detail.promiseStatus}
+                        settings={settings}
+                        activeCount={list?.currentParticipantCount ?? 0}
+                        onClosed={onClosed}
+                        onRoomAction={onAction}
+                        onManageAction={onManage}
+                        onSaved={onSaved}
+                      />
+                    )}
+                  </ScheduleCard>
+                )}
+                <ParticipantListPanel
+                  side
+                  promiseId={promiseId}
+                  list={list}
+                  unstable={listUnstable}
+                  canRemove={manager}
+                  onRemoved={onRemoved}
+                  onAction={onManage}
+                />
+                <SessionPanel
+                  promiseId={promiseId}
+                  resolveLeaveSituation={resolveLeaveSituation}
+                  onExit={onExit}
+                  onRelink={onRelink}
+                  side={{
+                    nickname: me.nickname,
+                    roleLabel: me.role === "host" ? "방장" : "참여자",
+                    status: <span ref={setStatusSlot} />,
+                  }}
+                />
+              </>
+            }
+          >
+            {banner}
+            <SidebarSlotContext.Provider value={statusSlot}>
+              <AvailabilityBoard promiseId={promiseId} me={me} onRelink={onRelink} />
+            </SidebarSlotContext.Provider>
+          </RoomSidebarLayout>
         </>
       );
     case "candidates":
+      // @container: 방장 메뉴·명단·내 참여는 화면이 아니라 놓인 칸 폭으로 배치를 정한다(사이드바와 같은 부품)
       return (
-        <>
+        <div className="@container">
           {top}
           <CandidatesPanel
             promiseId={promiseId}
@@ -403,11 +464,12 @@ export function PromiseRoom({
             onRelink={onRelink}
           />
           {bottom}
-        </>
+        </div>
       );
     case "result":
+      // @container: 방장 메뉴·명단·내 참여는 화면이 아니라 놓인 칸 폭으로 배치를 정한다(사이드바와 같은 부품)
       return (
-        <>
+        <div className="@container">
           {top}
           <ResultPanel
             confirmation={view.confirmation}
@@ -422,7 +484,7 @@ export function PromiseRoom({
             onRelink={onRelink}
           />
           {bottom}
-        </>
+        </div>
       );
   }
 }

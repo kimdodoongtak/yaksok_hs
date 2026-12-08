@@ -14,6 +14,7 @@ import {
   myCell,
   pressedCells,
   selectedCount,
+  sideOf,
   text,
 } from "./support/ui";
 import type { Request } from "@playwright/test";
@@ -306,9 +307,9 @@ test("빈 제출 확인 취소 직후 첫 드래그 반영, 드래그 뒤 글자
     .poll(() => pressedCells(page), { message: "확인 창 취소 직후 첫 드래그 3칸" })
     .toBe(3);
   const selection = () => page.evaluate(() => window.getSelection()?.toString() ?? "");
-  // 칸에서 시작해 오른쪽 패널 글자 위까지 끌어도 글자가 선택되지 않는다
+  // 칸에서 시작해 왼쪽 사이드바 글자 위까지 끌어도 글자가 선택되지 않는다
   const start = await center(slotMs(3, "17:00"));
-  const right = (await page.getByText("모두의 가능 시간").first().boundingBox())!;
+  const right = (await sideOf(page).getByText("최소 소요 시간").first().boundingBox())!;
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(right.x + right.width / 2, right.y + 5, { steps: 10 });

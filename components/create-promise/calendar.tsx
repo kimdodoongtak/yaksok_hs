@@ -32,12 +32,16 @@ export function Calendar(props: {
   invalid?: boolean;
   // 이 날짜 뒤는 고를 수 없다(투표 마감 선택: 마지막 날 전날까지). 없으면 기존 범위(오늘~3개월)만 쓴다
   maxDate?: string;
+  // 이 날짜 앞은 고를 수 없다(설정 변경: 지금 마감보다 이르게 못 바꿈). 없으면 오늘부터
+  minDate?: string;
   // 약속 기간 표시(투표 마감 선택용): 시작일·종료일에 작은 글씨, 그 사이 날짜에 점
   marks?: { start: string; end: string };
   // false면 바깥 테두리·여백 없이 그린다(이미 흰 카드 안에 있을 때 상자가 겹치지 않게)
   framed?: boolean;
+  // true면 월 제목을 작게(사이드바처럼 좁은 곳)
+  compact?: boolean;
 }) {
-  const { today, range, maxDate, marks } = props;
+  const { today, range, maxDate, minDate, marks } = props;
   const first = monthOf(today);
   const limit = maxDate && maxDate < maxSelectableDate(today) ? maxDate : maxSelectableDate(today);
   const last = monthOf(limit);
@@ -69,7 +73,7 @@ export function Calendar(props: {
           ‹
         </IconButton>
         <p
-          className="flex-1 text-center text-lg font-bold whitespace-nowrap min-[360px]:text-xl"
+          className={`flex-1 text-center font-bold whitespace-nowrap ${props.compact ? "text-base" : "text-lg min-[360px]:text-xl"}`}
           aria-live="polite"
         >
           {view.year}년 {view.month}월
@@ -90,7 +94,10 @@ export function Calendar(props: {
         ))}
         {cells.map((date, i) => {
           if (!date) return <span key={`blank-${i}`} className="h-icon rounded-field bg-faint" />;
-          const selectable = isSelectableDate(date, today) && (!maxDate || date <= maxDate);
+          const selectable =
+            isSelectableDate(date, today) &&
+            (!maxDate || date <= maxDate) &&
+            (!minDate || date >= minDate);
           const { isEdge, inRange } = state(date);
           // Figma DayCell: 선택 #4063d8, 범위 #e6edff, 오늘 파란 테두리, 고를 수 없는 날짜 #f8f9fc 상자
           const tone = isEdge

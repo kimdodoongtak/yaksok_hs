@@ -33,13 +33,55 @@ export const CANCELLED_TITLE = "취소된 약속이에요";
 export const JOIN_TITLE = "약속에 참여해 볼까요";
 export const REGISTER_HOST_TITLE = "새 약속을 만들어 볼까요";
 
+// 시간 입력 화면의 약속행 사이드바(약속 일정·방장 메뉴·명단·내 참여 정보).
+// 좁은 화면은 왼쪽 서랍이라 포스트잇 「약속 정보」를 눌러 연다. 넓은 화면·다른 화면이면 아무것도 안 한다
+export const sideOf = (page: Page) => page.getByRole("complementary", { name: "약속 정보" });
+const sideTab = (page: Page) => page.getByRole("button", { name: "약속 정보", exact: true });
+export async function openSide(page: Page) {
+  const tab = sideTab(page);
+  if (!(await tab.isVisible()) || (await tab.getAttribute("aria-expanded")) === "true") return;
+  await tab.click();
+  await expect(sideOf(page)).not.toHaveAttribute("inert");
+}
+export async function closeSide(page: Page) {
+  const tab = sideTab(page);
+  if (!(await tab.isVisible()) || (await tab.getAttribute("aria-expanded")) !== "true") return;
+  await page.keyboard.press("Escape");
+  await expect(tab).toHaveAttribute("aria-expanded", "false");
+}
+// 시간표 탭(모든 화면 폭): 「내 시간」·「모두의 시간」
+export async function showTab(page: Page, name: "내 시간" | "모두의 시간") {
+  await closeSide(page);
+  await page.getByRole("tab", { name }).click();
+}
+
 export async function openManage(page: Page, action: string) {
+  await openSide(page);
   const toggle = menuOf(page).getByRole("button", { name: "약속 관리", exact: true });
   if (await toggle.isVisible()) await toggle.click();
   await menuOf(page).getByRole("button", { name: action, exact: true }).click();
 }
 
+// 설정 변경·재조율의 응답 마감 선택(deadline-picker): 펼치기 → 날짜 → 시각 4자리 → 완료
+export const deadlineButton = (scope: Page | Locator, label: string) =>
+  scope.getByRole("button", { name: new RegExp(`^${escape(label)}: `) });
+export async function pickDeadline(
+  scope: Page | Locator,
+  label: string,
+  ymd: string,
+  hhmm: string,
+) {
+  const button = deadlineButton(scope, label);
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  const panel = scope.locator(`[id="${await button.getAttribute("aria-controls")}"]`);
+  await pickCalendarDay(panel, ymd);
+  await panel.getByLabel(/^마감 시각 직접 입력/).fill(hhmm.replace(":", ""));
+  await panel.getByRole("button", { name: "완료" }).click();
+  await expect(button).toHaveAttribute("data-value", localOf(ymd, hhmm));
+}
+
 export async function openList(page: Page): Promise<Locator> {
+  await openSide(page);
   const toggle = page.getByRole("button", { name: "명단 보기" });
   if (await toggle.isVisible()) await toggle.click();
   return page.getByRole("region", { name: "참여자 명단" });
@@ -69,7 +111,10 @@ export function dayToggle(page: Page, ymd: string) {
 export const dayLabel = (ymd: string) =>
   `${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10))}일`;
 export function calendarDay(scope: Page | Locator, ymd: string) {
-  return scope.getByRole("button", { name: new RegExp(`^${dayLabel(ymd)}( 오늘)?$`) });
+  // 마감 선택 달력은 약속 기간 끝에 「약속 시작일」·「약속 종료일」이 붙는다
+  return scope.getByRole("button", {
+    name: new RegExp(`^${dayLabel(ymd)}( 오늘)?( 약속 (시작|종료)일)?$`),
+  });
 }
 // 달력에서 날짜를 고른다. 다른 달이면 「다음 달」로 넘긴다
 export async function pickCalendarDay(scope: Page | Locator, ymd: string) {

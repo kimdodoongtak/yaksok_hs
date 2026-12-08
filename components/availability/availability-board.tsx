@@ -44,6 +44,8 @@ import { EveryoneGrid } from "./everyone-grid";
 import { useNarrow } from "./media";
 import { Check, MyGrid } from "./my-grid";
 import { UnitPicker } from "./unit-picker";
+import { createPortal } from "react-dom";
+import { useSidebarSlot } from "@/components/result/sidebar-slot";
 import {
   toSnapshot,
   withMe,
@@ -90,7 +92,7 @@ export function AvailabilityBoard({
   promiseId: string;
   me: MyParticipation;
   onRelink: () => void;
-  initialTab?: "mine" | "all"; // 390px 탭의 첫 선택. 마감 뒤 "모두의 시간 보기"는 all
+  initialTab?: "mine" | "all"; // 탭의 첫 선택(약속행: 모든 화면 폭에서 탭 하나씩). 마감 뒤 "모두의 시간 보기"는 all
 }) {
   const path = `/api/v1/promises/${encodeURIComponent(promiseId)}/availability`;
   const storageKey = draftStorageKey(promiseId, myInfo.participantId);
@@ -104,6 +106,7 @@ export function AvailabilityBoard({
   });
   const [nowMs, setNowMs] = useState(0);
   const [tab, setTab] = useState<"mine" | "all">(initialTab);
+  const slot = useSidebarSlot(); // 시간 입력 화면 사이드바의 약속 요약 자리
   const [notice, setNotice] = useState<BoardNotice | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -386,51 +389,85 @@ export function AvailabilityBoard({
   const futureSlots = [...selection].filter((ms) => ms > nowMs);
   const status = STATUS_BADGE[snapshot.status] ?? STATUS_BADGE.collecting;
 
-  return (
-    <div className={`mx-auto max-w-page ${readOnly ? "" : "pb-4"}`}>
-      <section className={`${PANEL_BOX} p-5 sm:p-7`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold leading-snug">
+  // 약속 요약 카드. 사이드바 안(좁은 칸)에서는 제목 없이 「약속 요약」 이름표로, 제자리(마감 뒤 보기)에서는 제목과 함께
+  const summary = (
+    <section aria-label="약속 요약" className={`${PANEL_BOX} overflow-hidden`}>
+      <div className={slot ? "p-4 @min-[40rem]:p-5" : "px-4 pt-4 pb-3.5 sm:px-7 sm:pt-6 sm:pb-5"}>
+        <div className="flex items-center justify-between gap-2">
+          {slot && <p className="text-sm font-bold">약속 요약</p>}
+          <Badge tone={status.tone}>{status.label}</Badge>
+        </div>
+        {!slot && (
+          <h1 className="mt-2 text-xl leading-snug font-extrabold sm:mt-2.5 sm:text-2xl">
             {readOnly ? "모두의 가능한 시간을 확인하세요" : "가능한 시간을 골라 주세요"}
           </h1>
-          <Badge size="status" tone={status.tone}>
-            {status.label}
-          </Badge>
-        </div>
-        <p className="mt-2 text-sub">
-          {formatDateRange(settings.dateRangeStart, settings.dateRangeEnd)} · 하루{" "}
-          {settings.dailyStartTime}–{settings.dailyEndTime} ·{" "}
-          {formatDuration(settings.durationMinutes)} · 참여 {snapshot.total}명
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-          {snapshot.status === "collecting" ? (
-            <>
-              <span className="text-text">마감 {formatSeoulDateTime(snapshot.deadlineMs)}</span>
-              <Countdown snapshot={snapshot} onReached={revalidate} />
-            </>
-          ) : (
-            // 조기 마감(R-22)이면 설정 마감 시각이 아직 미래라 그 시각 대신 마감됐다는 사실만 보인다
-            <span className="font-medium text-text">
-              {snapshot.status === "confirmed" ? "응답 마감됨 · 확정된 약속이에요" : "응답 마감됨"}
-            </span>
-          )}
-          <Badge
-            tone={state === "submitted" ? "blue" : "muted"}
-            className={dirty ? "!text-text" : ""}
-          >
-            {readOnly
-              ? snapshot.me.submitted
-                ? "제출한 내용으로 마감"
-                : "제출하지 않고 마감"
-              : SUBMISSION_LABELS[state]}
-          </Badge>
-        </div>
-        {readOnly && (
-          <p className="mt-3 text-sm text-sub">
-            더 이상 시간을 바꿀 수 없어요. 내가 제출한 시간과 모두의 시간은 계속 볼 수 있어요.
-          </p>
         )}
-      </section>
+        <dl
+          className={`mt-3 grid gap-2 tabular-nums ${slot ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}
+        >
+          <SummaryItem label="날짜">
+            {formatDateRange(settings.dateRangeStart, settings.dateRangeEnd)}
+          </SummaryItem>
+          <SummaryItem label="약속 시간대">
+            {settings.dailyStartTime}–{settings.dailyEndTime}
+          </SummaryItem>
+          <SummaryItem label="최소 소요 시간">
+            {formatDuration(settings.durationMinutes)}
+          </SummaryItem>
+          <SummaryItem label="참여">{snapshot.total}명</SummaryItem>
+        </dl>
+      </div>
+      <div
+        className={`flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-dashed border-line py-3 text-sm ${
+          slot ? "px-4 @min-[40rem]:px-5" : "px-4 sm:px-7"
+        }`}
+      >
+        {snapshot.status === "collecting" ? (
+          <>
+            <span className="font-bold text-text tabular-nums">
+              마감 {formatSeoulDateTime(snapshot.deadlineMs)}
+            </span>
+            {!slot && <Countdown snapshot={snapshot} onReached={revalidate} />}
+          </>
+        ) : (
+          // 조기 마감(R-22)이면 설정 마감 시각이 아직 미래라 그 시각 대신 마감됐다는 사실만 보인다
+          <span className="font-bold text-text">
+            {snapshot.status === "confirmed" ? "응답 마감됨 · 확정된 약속이에요" : "응답 마감됨"}
+          </span>
+        )}
+        {readOnly && (
+          <Badge tone={snapshot.me.submitted ? "blue" : "muted"} className="sm:ml-auto">
+            {snapshot.me.submitted ? "제출한 내용으로 마감" : "제출하지 않고 마감"}
+          </Badge>
+        )}
+      </div>
+      {readOnly && (
+        <p className="border-t border-line bg-faint px-4 py-3 text-sm text-sub sm:px-7">
+          더 이상 시간을 바꿀 수 없어요. 내가 제출한 시간과 모두의 시간은 계속 볼 수 있어요.
+        </p>
+      )}
+    </section>
+  );
+
+  return (
+    <div className={`mx-auto max-w-page ${readOnly ? "" : "pb-4"}`}>
+      {/* 약속 요약 (약속행): 사이드바가 있으면(시간 입력 화면) 그 안으로 보내고, 여기엔 제목만 남긴다 */}
+      {slot ? (
+        <>
+          {/* 사이드바로 보내지 않는 것: 제목과 마감까지 남은 시간 */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h1 className="text-xl leading-snug font-extrabold sm:text-2xl">
+              가능한 시간을 골라 주세요
+            </h1>
+            {snapshot.status === "collecting" && (
+              <Countdown snapshot={snapshot} onReached={revalidate} prefix="마감까지 " />
+            )}
+          </div>
+          {createPortal(SUBMISSION_LABELS[state], slot)}
+        </>
+      ) : (
+        summary
+      )}
 
       <div aria-live="polite" className="mt-4 space-y-2 empty:hidden">
         {notice && (
@@ -443,7 +480,7 @@ export function AvailabilityBoard({
         )}
       </div>
 
-      <div role="tablist" className="mt-4 grid grid-cols-2 gap-2 lg:hidden">
+      <div role="tablist" className="mt-4 grid grid-cols-2 gap-2 lg:max-w-sm">
         {(
           [
             ["mine", "내 시간"],
@@ -467,10 +504,8 @@ export function AvailabilityBoard({
         ))}
       </div>
 
-      <div className="mt-4 lg:grid lg:grid-cols-2 lg:gap-4">
-        <section
-          className={`min-w-0 ${PANEL_BOX} p-4 sm:p-6 ${tab === "mine" ? "" : "hidden lg:block"}`}
-        >
+      <div className="mt-4">
+        <section className={`min-w-0 ${PANEL_BOX} p-4 sm:p-6 ${tab === "mine" ? "" : "hidden"}`}>
           {/* 휴대폰은 제목을 빼고(바로 위 탭 「내 시간」과 겹침, R-39) 설명·범례를 제출 바의 「?」로 옮긴다(034).
               읽기 전용은 제출 바가 없어 설명·범례를 그대로 보인다 */}
           <h2 className="hidden text-lg font-bold lg:block">내 가능 시간</h2>
@@ -501,9 +536,7 @@ export function AvailabilityBoard({
           </div>
         </section>
 
-        <section
-          className={`mt-4 min-w-0 ${PANEL_BOX} p-4 sm:p-6 lg:mt-0 ${tab === "all" ? "" : "hidden lg:block"}`}
-        >
+        <section className={`min-w-0 ${PANEL_BOX} p-4 sm:p-6 ${tab === "all" ? "" : "hidden"}`}>
           <h2 className="text-lg font-bold">모두의 가능 시간</h2>
           <p className="mt-1 text-sm text-sub">
             제출한 시간만 보여요. 색이 진할수록 가능한 사람이 많아요.
@@ -632,6 +665,16 @@ export function AvailabilityBoard({
   );
 }
 
+// 약속 요약 한 칸: 작은 이름표 + 굵은 값
+function SummaryItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-field bg-bg px-3 py-2.5">
+      <dt className="text-[11px] text-sub">{label}</dt>
+      <dd className="mt-0.5 truncate text-[15px] font-bold">{children}</dd>
+    </div>
+  );
+}
+
 // 약속 상태 배지 (Figma Badge: 조율 중·투표 마감·약속 확정)
 const STATUS_BADGE: Record<string, { label: string; tone: "blue" | "muted" }> = {
   collecting: { label: "조율 중", tone: "blue" },
@@ -696,7 +739,15 @@ function Legend({
 }
 
 // 마감까지 남은 시간. 서버 시각 기준이며 0이 되면 한 번 다시 조회해 서버 판정을 받는다
-function Countdown({ snapshot, onReached }: { snapshot: Snapshot; onReached: () => void }) {
+function Countdown({
+  snapshot,
+  onReached,
+  prefix = "",
+}: {
+  snapshot: Snapshot;
+  onReached: () => void;
+  prefix?: string; // 제목 옆에 따로 둘 때 「마감까지 」
+}) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const reachedRef = useRef(false);
 
@@ -719,8 +770,12 @@ function Countdown({ snapshot, onReached }: { snapshot: Snapshot; onReached: () 
   if (remaining === null) return null;
   const text = formatRemaining(remaining);
   return (
-    <span className={`font-medium ${remaining < 60 * 60 * 1000 ? "text-danger" : "text-blue"}`}>
-      {text ?? "마감 시간이 됐어요. 확인 중…"}
+    <span
+      className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+        remaining < 60 * 60 * 1000 ? "bg-danger/10 text-danger" : "bg-blue-soft text-ink"
+      }`}
+    >
+      {text ? prefix + text : "마감 시간이 됐어요. 확인 중…"}
     </span>
   );
 }

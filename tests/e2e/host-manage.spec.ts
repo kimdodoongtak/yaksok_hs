@@ -16,18 +16,23 @@ import {
   CANDIDATES_TITLE,
   JOIN_TITLE,
   RESULT_TEXT,
+  calendarDay,
+  closeSide,
   dayLabel,
-  deadlineText,
   dialogOf,
   expectInputScreen,
   dayRange,
   dayText,
+  deadlineButton,
   expectNoHScroll,
   isMobile,
   localOf,
   menuOf,
   openList,
   openManage,
+  openSide,
+  pickDeadline,
+  sideOf,
   rowNames,
   text,
 } from "./support/ui";
@@ -62,13 +67,13 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
   await expectInputScreen(host.page, P.hostNick);
   await expectInputScreen(mem.page, P.members[0].nickname);
 
-  await test.step("방장 메뉴는 방장에게만, 시간 입력보다 위", async () => {
+  await test.step("방장 메뉴는 방장에게만, 약속 정보 사이드바의 약속 일정 카드 안", async () => {
     await expect(menuOf(host.page).getByRole("button", { name: "약속 관리" })).toBeVisible();
-    const menuBox = await menuOf(host.page).boundingBox();
-    const boardBox = await host.page
-      .getByRole("heading", { name: "가능한 시간을 골라 주세요" })
-      .boundingBox();
-    expect(menuBox!.y).toBeLessThan(boardBox!.y);
+    await expect(
+      sideOf(host.page).getByRole("region", { name: "약속 일정" }).getByRole("region", {
+        name: "방장 메뉴",
+      }),
+    ).toHaveCount(1);
     await expect(menuOf(mem.page)).toHaveCount(0);
     await expect(mem.page.getByRole("button", { name: "약속 관리" })).toHaveCount(0);
   });
@@ -95,9 +100,14 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
     const md5 = await promiseMd5(P.promiseId);
     await openManage(host.page, "설정 변경");
     await expect(menu.getByRole("button", { name: "정원 줄이기" })).toBeDisabled();
-    const deadline = menu.getByLabel("응답 마감 (한국 시간)");
-    await expect(deadline).toHaveAttribute("min", localOf(seoulDate(1), "12:00"));
-    await expect(deadline).toHaveValue(localOf(seoulDate(1), "12:00"));
+    // 마감 선택: 현재 값, 그리고 현재 마감 날짜보다 이른 날은 고를 수 없음
+    const deadline = deadlineButton(menu, "응답 마감 (한국 시간)");
+    await expect(deadline).toHaveAttribute("data-value", localOf(seoulDate(1), "12:00"));
+    await deadline.click();
+    const deadlinePanel = menu.locator(`[id="${await deadline.getAttribute("aria-controls")}"]`);
+    await expect(calendarDay(deadlinePanel, seoulDate(0))).toBeDisabled();
+    await expect(calendarDay(deadlinePanel, seoulDate(1))).toBeEnabled();
+    await deadlinePanel.getByRole("button", { name: "완료" }).click();
     await expect(menu.getByRole("button", { name: "변경 저장" })).toBeDisabled();
     // 마감 때문에 막히는 축소: 오늘~내일(마지막 날 00:00 ≤ 마감 내일 12:00)
     await pickRange(host.page, seoulDate(0), seoulDate(1));
@@ -108,7 +118,7 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
     await menu.getByRole("button", { name: "돌아가기" }).click();
 
     await openManage(host.page, "설정 변경");
-    await menu.getByLabel("응답 마감 (한국 시간)").fill(localOf(seoulDate(1), "11:00"));
+    await pickDeadline(menu, "응답 마감 (한국 시간)", seoulDate(1), "11:00");
     let patches = 0;
     host.page.on("request", (r) => {
       if (r.method() === "PATCH" && r.url().endsWith("/settings")) patches += 1;
@@ -123,7 +133,7 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
   await test.step("정원 증가·마감 연장: 바꾼 필드만 보내고 참여자 화면에 다음 폴링으로 반영", async () => {
     await openManage(host.page, "설정 변경");
     await menu.getByRole("button", { name: "정원 늘리기" }).click();
-    await menu.getByLabel("응답 마감 (한국 시간)").fill(localOf(seoulDate(2), "12:00"));
+    await pickDeadline(menu, "응답 마감 (한국 시간)", seoulDate(2), "12:00");
     const body = await reqBody(host.page, "PATCH", "/settings", () =>
       menu.getByRole("button", { name: "변경 저장" }).click(),
     );
@@ -135,20 +145,22 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
     expect(row!.participant_limit).toBe(7);
     expect(row!.voting_deadline_at!.getTime()).toBe(Date.parse(`${seoulDate(2)}T12:00:00+09:00`));
     expect(row!.status).toBe("collecting");
-    // 시간 입력 화면 머리글의 마감은 가능 시간 조회(/availability)로, 정원 현황은 명단 조회로 그린다
+    // 사이드바 「약속 일정」의 응답 마감은 상태 조회(settings)로, 정원 현황은 명단 조회로 그린다
     const newDeadline = Date.parse(`${seoulDate(2)}T12:00:00+09:00`);
     await Promise.all([
       expectPollReflects(mem.page, {
-        match: subPath(P.promiseId, "/availability"),
+        match: statusPath(P.promiseId),
         after,
         fresh: (j) =>
           Date.parse(
             (j as { settings?: { votingDeadlineAt?: string } })?.settings?.votingDeadlineAt ?? "",
           ) === newDeadline,
         screen: async () => {
-          await expect(text(mem.page, deadlineText(seoulDate(2), "12:00"))).toBeVisible({
-            timeout: 3000,
-          });
+          await expect(
+            sideOf(mem.page).getByText(
+              `${Number(seoulDate(2).slice(5, 7))}월 ${Number(seoulDate(2).slice(8, 10))}일 12:00`,
+            ),
+          ).toBeVisible({ timeout: 3000 });
         },
       }),
       expectPollReflects(mem.page, {
@@ -192,6 +204,7 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
         { timeout: 15_000 },
       );
       expect(await dayCount(mem.page)).toBe(4);
+      await closeSide(mem.page); // 명단 확인 때 연 서랍을 닫는다
       await mem.page.getByRole("button", { name: "다음 4일" }).filter({ visible: true }).click();
       await expect(dayRange(mem.page)).toHaveText(dayText(seoulDate(5)));
     } else {
@@ -235,7 +248,7 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
     await expect(text(host.page, "확정된 일정이 해제돼요.")).toBeHidden();
     await menu.getByRole("button", { name: "다시 열기", exact: true }).click();
     await expect(text(host.page, "새 응답 마감을 입력해 주세요.")).toBeVisible();
-    await menu.getByLabel("새 응답 마감 (한국 시간)").fill(localOf(seoulDate(2), "18:00"));
+    await pickDeadline(menu, "새 응답 마감 (한국 시간)", seoulDate(2), "18:00");
     const body = await reqBody(host.page, "POST", "/reopen", () =>
       menu.getByRole("button", { name: "다시 열기", exact: true }).click(),
     );
@@ -285,7 +298,7 @@ test("confirmed 재조율: 설정도 바꾸기(정원 하한·범위 이동)", a
   await pickRange(h.page, seoulDate(2), seoulDate(5));
   await expect(text(h.page, "범위 밖 입력이 삭제돼요.")).toBeVisible();
   await expect(text(h.page, "모든 참여자가 다시 제출해야 해요.")).toBeVisible();
-  await menu.getByLabel("새 응답 마감 (한국 시간)").fill(localOf(seoulDate(1), "20:00"));
+  await pickDeadline(menu, "새 응답 마감 (한국 시간)", seoulDate(1), "20:00");
   const body = await reqBody(h.page, "POST", "/reopen", () =>
     menu.getByRole("button", { name: "다시 열기", exact: true }).click(),
   );
@@ -328,7 +341,7 @@ test("재조율 응답 유실 → 다시 누르면 409 → 최신 상태(시간 
   });
   const menu = menuOf(h.page);
   await openManage(h.page, "다시 열기(재조율)");
-  await menu.getByLabel("새 응답 마감 (한국 시간)").fill(localOf(seoulDate(2), "18:00"));
+  await pickDeadline(menu, "새 응답 마감 (한국 시간)", seoulDate(2), "18:00");
   await menu.getByRole("button", { name: "다시 열기", exact: true }).click();
   await expect.poll(() => firstStatus, { message: "서버는 200으로 재조율" }).toBe(200);
   await expect(text(h.page, "다시 열지 못했어요. 잠시 후 다시 시도해 주세요.")).toBeVisible();
@@ -434,6 +447,7 @@ test("메뉴의 응답 마감하기: 확인 창 → 후보 화면, 참여자에�
   await expectInputScreen(h.page, P.hostNick);
   await expectInputScreen(m.page, P.members[0].nickname);
   const menu = menuOf(h.page);
+  await openSide(h.page); // 휴대폰: 방장 메뉴는 「약속 정보」 서랍 안
   await expect(menu.getByRole("button", { name: "응답 마감하기", exact: true })).toBeVisible();
   await expect(m.page.getByRole("button", { name: "응답 마감하기" })).toHaveCount(0);
   let closes = 0;

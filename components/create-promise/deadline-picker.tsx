@@ -27,9 +27,11 @@ export function DeadlinePicker(props: {
   label: string;
   value: string | null;
   today: string;
+  minDate?: string; // 이 날짜 앞은 고를 수 없다(없으면 오늘부터)
   maxDate: string | null; // null이면 약속 날짜를 아직 안 골라 고를 수 없다
   period: { start: string; end: string } | null; // 달력에 표시할 약속 기간
   invalid?: boolean;
+  compact?: boolean; // 달력 월 제목을 작게
   onChange: (value: string) => void;
 }) {
   const panelId = useId();
@@ -76,6 +78,8 @@ export function DeadlinePicker(props: {
           id={panelId}
           value={props.value}
           today={props.today}
+          minDate={props.minDate}
+          compact={props.compact}
           maxDate={props.maxDate!}
           period={props.period}
           onChange={props.onChange}
@@ -91,6 +95,8 @@ function DeadlinePanel(props: {
   id: string;
   value: string | null;
   today: string;
+  minDate?: string;
+  compact?: boolean;
   maxDate: string;
   period: { start: string; end: string } | null;
   onChange: (value: string) => void;
@@ -109,9 +115,11 @@ function DeadlinePanel(props: {
       <Calendar
         today={props.today}
         range={{ start: date, end: date }}
+        minDate={props.minDate}
         maxDate={props.maxDate}
         marks={props.period ?? undefined}
         framed={false}
+        compact={props.compact}
         onSelect={(d) => props.onChange(`${d}T${HHMM.test(typed) ? typed : time}`)}
       />
       {props.period && (

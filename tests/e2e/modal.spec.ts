@@ -8,6 +8,7 @@ import {
   expectNoHScroll,
   identityOf,
   isMobile,
+  openSide,
   text,
 } from "./support/ui";
 import type { Page } from "@playwright/test";
@@ -46,6 +47,7 @@ test("마감 확인 창: 포커스·Esc·바깥 클릭·요청 중 막기, 모�
   const P = await seed.collecting({ members: 1, settings });
   const { page } = await app.open(P, P.hostToken, "방장");
   await expect(identityOf(page)).toHaveText(`${P.hostNick} · 방장`, { timeout: 20_000 });
+  await openSide(page); // 휴대폰: 방장 메뉴는 「약속 정보」 서랍 안
   const closeBtn = page.getByRole("button", { name: "응답 마감하기" });
 
   await openByKeyboard(page, closeBtn);
@@ -117,6 +119,7 @@ test("참여자 화면 나가기 창(좁은 화면 여백)과 빈 제출 확인 
   await expect(identityOf(page)).toHaveText(`${m.nickname} · 참여자`, { timeout: 20_000 });
   await expectNoHScroll(page);
 
+  await openSide(page);
   await page.getByRole("button", { name: "약속 나가기" }).click();
   await expect(dialogOf(page)).toBeVisible();
   if (isMobile(page)) {

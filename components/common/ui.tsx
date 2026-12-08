@@ -85,6 +85,9 @@ const VARIANT = {
   danger: "bg-danger text-white hover:bg-danger/90 active:bg-danger/80",
 };
 
+// 약속행 사이드바의 회색 버튼 (Button className에 덧붙인다)
+export const SOFT_BUTTON = "!h-11 !rounded-xl !border-0 !bg-muted hover:!bg-line/60";
+
 export const FOCUS_RING =
   "outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2";
 

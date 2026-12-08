@@ -14,6 +14,7 @@ import { participantByNick, participantRow, promiseStatus, sessionCount } from "
 import {
   CANCELLED_TITLE,
   REGISTER_HOST_TITLE,
+  closeSide,
   dayToggle,
   dialogOf,
   expectInputScreen,
@@ -22,6 +23,7 @@ import {
   isInputScreen,
   menuOf,
   mineOf,
+  openSide,
   pressedCells,
   selectedCount,
   storageKeys,
@@ -38,14 +40,17 @@ test("일반 참여자 나가기: 확인 창·저장값 삭제·같은 닉네임
   const m = P.members[0];
   const { page } = await app.open(P, m.token, "참여자");
   await expectInputScreen(page, m.nickname);
+  await openSide(page);
   await expect(mineOf(page).getByRole("button", { name: "약속 나가기" })).toBeVisible();
   // 제출 전 입력을 만들어 저장값이 생기게 한다
+  await closeSide(page);
   await dayToggle(page, seoulDate(4)).click();
   await expect.poll(async () => (await keys(page, P)).length).toBe(1);
   let leaves = 0;
   page.on("request", (r) => {
     if (r.method() === "DELETE" && r.url().endsWith("/participants/me")) leaves += 1;
   });
+  await openSide(page);
   await mineOf(page).getByRole("button", { name: "약속 나가기" }).click();
   const dialog = dialogOf(page);
   await expect(dialog.getByText("약속에서 나가면 다시 참여할 수 없어요")).toBeVisible();
@@ -54,6 +59,7 @@ test("일반 참여자 나가기: 확인 창·저장값 삭제·같은 닉네임
   await dialog.getByRole("button", { name: "돌아가기" }).click();
   await expect(dialog).toHaveCount(0);
   expect(leaves).toBe(0);
+  await openSide(page);
   await mineOf(page).getByRole("button", { name: "약속 나가기" }).click();
   await dialogOf(page).getByRole("button", { name: "약속 나가기", exact: true }).click();
   await expect(
@@ -75,6 +81,7 @@ test("방장 나가기 → 명단 다음 사람에게 자동 승계, 후임 화�
   await expectInputScreen(h.page, P.hostNick);
   await expectInputScreen(s.page, succ.nickname);
   await expect(menuOf(s.page)).toHaveCount(0);
+  await openSide(h.page);
   await mineOf(h.page).getByRole("button", { name: "약속 나가기" }).click();
   const dialog = dialogOf(h.page);
   await expect(dialog.getByText(`${succ.nickname}님이 방장이 돼요`)).toBeVisible();
@@ -110,6 +117,7 @@ test("혼자인 방장 나가기 → 약속 취소", async ({ seed, app }) => {
   const P = await seed.collecting({ members: 0 });
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
+  await openSide(page);
   await mineOf(page).getByRole("button", { name: "약속 나가기" }).click();
   const dialog = dialogOf(page);
   await expect(dialog.getByText("약속이 취소돼요")).toBeVisible();
@@ -170,6 +178,7 @@ test("나가기 응답 유실 → 다시 누르면 401 → 같은 나감 처리"
     firstStatus = response.status();
     await route.abort("failed");
   });
+  await openSide(page);
   await mineOf(page).getByRole("button", { name: "약속 나가기" }).click();
   const dialog = dialogOf(page);
   await dialog.getByRole("button", { name: "약속 나가기", exact: true }).click();
@@ -201,6 +210,7 @@ test("로그아웃: 이 기기만(다른 기기 유지) → 재로그인 → 모
   expect(await sessionCount(m.id)).toBe(2);
   await dayToggle(d1.page, seoulDate(2)).click();
   await expect.poll(async () => (await keys(d1.page, P)).length).toBe(1);
+  await openSide(d1.page);
   await expect(mineOf(d1.page).getByText("닉네임과 PIN으로 다시 로그인할 수 있어요")).toBeVisible();
 
   await test.step("이 기기에서 로그아웃", async () => {
@@ -208,6 +218,7 @@ test("로그아웃: 이 기기만(다른 기기 유지) → 재로그인 → 모
     d1.page.on("request", (r) => {
       if (r.method() === "DELETE" && r.url().includes("/auth/session")) logoutUrl = r.url();
     });
+    await openSide(d1.page);
     await mineOf(d1.page).getByRole("button", { name: "이 기기에서 로그아웃" }).click();
     await expect(text(d1.page, "다시 로그인하기")).toBeVisible();
     await expect(
@@ -238,6 +249,7 @@ test("로그아웃: 이 기기만(다른 기기 유지) → 재로그인 → 모
       if (r.method() === "DELETE" && r.url().includes("/auth/session?allDevices=true"))
         allCalls += 1;
     });
+    await openSide(d1.page);
     await mineOf(d1.page).getByRole("button", { name: "모든 기기에서 로그아웃" }).click();
     const dialog = dialogOf(d1.page);
     await expect(dialog.getByText("모든 기기에서 로그아웃할까요?")).toBeVisible();

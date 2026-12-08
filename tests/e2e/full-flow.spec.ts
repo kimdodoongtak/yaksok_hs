@@ -23,12 +23,14 @@ import {
   expectInputScreen,
   expectNoHScroll,
   fillAuth,
-  isMobile,
   localOf,
   menuOf,
   openList,
   openManage,
+  openSide,
   pickCalendarDay,
+  pickDeadline,
+  showTab,
   text,
 } from "./support/ui";
 import type { Page } from "@playwright/test";
@@ -41,7 +43,7 @@ const submittedCount = (j: unknown) =>
   ((j as Json)?.participants ?? []).filter((p) => (p.availableSlots?.length ?? 0) > 0).length;
 
 async function showEveryone(page: Page) {
-  if (isMobile(page)) await page.getByRole("tab", { name: "모두의 시간" }).click();
+  await showTab(page, "모두의 시간");
   await expect(text(page, "모두의 가능 시간")).toBeVisible();
 }
 
@@ -135,7 +137,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
       people[1],
     ];
     for (const [i, person] of submitters.entries()) {
-      if (isMobile(person.page)) await person.page.getByRole("tab", { name: "내 시간" }).click();
+      await showTab(person.page, "내 시간");
       await dayToggle(person.page, day).click();
       await person.page.getByRole("button", { name: "가능 시간 제출" }).click();
       await expect(text(person.page, "제출했어요.")).toBeVisible();
@@ -150,7 +152,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
       });
     }
     const last = people[2].page;
-    if (isMobile(last)) await last.getByRole("tab", { name: "내 시간" }).click();
+    await showTab(last, "내 시간");
     await dayToggle(last, day).click();
     await last.getByRole("button", { name: "가능 시간 제출" }).click();
     await expect(text(last, "제출했어요.")).toBeVisible();
@@ -188,6 +190,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
       },
     );
     const changed = mutation("/close");
+    await openSide(hp);
     await menuOf(hp).getByRole("button", { name: "응답 마감하기", exact: true }).click();
     await dialogOf(hp).getByRole("button", { name: "마감하기", exact: true }).click();
     await changed;
@@ -236,9 +239,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
   await test.step("재조율 → 모두 시간 입력으로 → 다시 제출이 다른 사람에게 반영", async () => {
     await openManage(hp, "다시 열기(재조율)");
     await expect(text(hp, "확정된 일정이 해제돼요.")).toBeVisible();
-    await menuOf(hp)
-      .getByLabel("새 응답 마감 (한국 시간)")
-      .fill(localOf(seoulDate(1), "20:00"));
+    await pickDeadline(menuOf(hp), "새 응답 마감 (한국 시간)", seoulDate(1), "20:00");
     const clock = changeClock();
     const watched = watchAll(
       clock,
@@ -254,7 +255,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     await watched;
     // 참여자1이 하루를 해제하고 다시 제출 → 방장의 모두의 시간에서 최대 3명
     const p1 = people[0].page;
-    if (isMobile(p1)) await p1.getByRole("tab", { name: "내 시간" }).click();
+    await showTab(p1, "내 시간");
     await dayToggle(p1, day).click();
     await p1.getByRole("button", { name: "다시 제출" }).click();
     await dialogOf(p1).getByRole("button", { name: "가능 시간 없음으로 제출" }).click();

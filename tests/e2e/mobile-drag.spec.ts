@@ -204,7 +204,8 @@ test("휴대폰 실제 터치(chromium CDP): 켜면 끌어서 칸 선택·스크
   // 켠 상태: 12:00~13:00 × 두 열 = 6칸, 스크롤 없음
   await modeButton(page).tap();
   await expect(modeButton(page)).toHaveAttribute("aria-pressed", "true");
-  await myCell(page, from).scrollIntoViewIfNeeded();
+  // 끄는 끝 칸이 아래 제출 줄 근처(자동 스크롤 48px 구역)에 걸리지 않게 시작 칸을 화면 가운데로
+  await myCell(page, from).evaluate((el) => el.scrollIntoView({ block: "center" }));
   await settle();
   const start = await scrollY();
   const p = await center(page, from);

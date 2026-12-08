@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/common/modal";
 import { Button, FOCUS_RING, PANEL } from "@/components/common/ui";
 import { callApi } from "@/components/create-promise/api";
@@ -42,7 +42,8 @@ export function LeaveControl({
   onRelink: () => void;
   buttonLabel?: string;
   // quiet: 약속행 설정 화면 맨 아래용 — 안내 한 줄 + 연한 빨간 테두리 알약 버튼. 기본(button)은 zeus 그대로
-  look?: "button" | "quiet";
+  // text: 약속행 사이드바의 작은 빨간 글자 버튼
+  look?: "button" | "quiet" | "text";
   hint?: string;
 }) {
   const [confirm, setConfirm] = useState<LeaveConfirm | null>(null);
@@ -86,7 +87,16 @@ export function LeaveControl({
   // 확인 창(029 공통 모달)은 버튼 위에 열린다. 요청 중에는 닫기·버튼을 막는다
   return (
     <>
-      {look === "quiet" ? (
+      {look === "text" ? (
+        <button
+          type="button"
+          className={`${TEXT_BUTTON} !text-danger`}
+          disabled={preparing || busy}
+          onClick={() => void open()}
+        >
+          {preparing ? "확인하는 중…" : buttonLabel}
+        </button>
+      ) : look === "quiet" ? (
         <div className="flex flex-col items-center gap-2.5 text-center">
           {hint && <p className="text-xs leading-5 text-sub">{hint}</p>}
           <button
@@ -138,17 +148,23 @@ export function LeaveControl({
   );
 }
 
+// 약속행 사이드바의 작은 글자 버튼
+const TEXT_BUTTON = `rounded px-1.5 py-1.5 font-bold text-sub hover:text-text hover:underline underline-offset-2 disabled:opacity-50 ${FOCUS_RING}`;
+
 // 참여 뒤 화면 아래쪽의 "내 참여" 영역: 로그아웃(이 기기·모든 기기)과 약속 나가기
 export function SessionPanel({
   promiseId,
   resolveLeaveSituation,
   onExit,
   onRelink,
+  side,
 }: {
   promiseId: string;
   resolveLeaveSituation: () => Promise<LeaveSituation>;
   onExit: (notice: string, mode: "register" | "login") => void;
   onRelink: () => void;
+  // 약속행 사이드바 카드 「내 참여 정보」: 닉네임·역할·제출 상태를 위에 두고 회색 버튼을 세로로
+  side?: { nickname: string; roleLabel: string; status: ReactNode };
 }) {
   const [askAll, setAskAll] = useState(false);
   const [busy, setBusy] = useState<"one" | "all" | null>(null);
@@ -177,33 +193,100 @@ export function SessionPanel({
   }
 
   return (
-    <section aria-label="내 참여" className={`${PANEL} mt-8 p-4 sm:p-5`}>
-      <h2 className="text-sm font-medium">내 참여</h2>
-      <p className="mt-1 text-sm text-sub">
-        로그아웃해도 참여와 제출한 시간은 그대로예요. 닉네임과 PIN으로 다시 로그인할 수 있어요. 이
-        기기에서 제출하지 않은 입력은 지워져요.
-      </p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        <Button variant="secondary" disabled={busy !== null} onClick={() => void logout(false)}>
-          {busy === "one" ? "로그아웃하는 중…" : "이 기기에서 로그아웃"}
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={busy !== null}
-          onClick={() => {
-            setError(null);
-            setAskAll(true);
-          }}
-        >
-          모든 기기에서 로그아웃
-        </Button>
-        <LeaveControl
-          promiseId={promiseId}
-          resolveSituation={resolveLeaveSituation}
-          onLeft={(cancelled) => onExit(leftNotice(cancelled), "register")}
-          onRelink={onRelink}
-        />
-      </div>
+    <section
+      aria-label="내 참여"
+      className={
+        side
+          ? "rounded-2xl bg-paper p-5 shadow-[0_2px_10px_rgb(31_43_67/0.05)]"
+          : `${PANEL} mt-8 p-4 @min-[40rem]:p-5`
+      }
+    >
+      {side ? (
+        <>
+          <h2 className="text-base font-bold">내 참여 정보</h2>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-2xl font-extrabold">{side.nickname}</p>
+            <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-bold text-sub">
+              {side.roleLabel}
+            </span>
+          </div>
+          <div className="mt-4 border-t border-line pt-3 text-sm font-bold text-blue">
+            {side.status}
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 className="text-sm font-medium">내 참여</h2>
+          <p className="mt-1 text-sm text-sub">
+            로그아웃해도 참여와 제출한 시간은 그대로예요. 닉네임과 PIN으로 다시 로그인할 수 있어요.
+            이 기기에서 제출하지 않은 입력은 지워져요.
+          </p>
+        </>
+      )}
+      {side ? (
+        // 약속행 사이드바: 자주 쓰지 않는 동작이라 작은 글자 버튼 한 줄로
+        <div className="mt-5 border-t border-line pt-3 text-xs [&>div]:-ml-1.5">
+          <div className="flex flex-wrap items-center gap-x-1">
+            <button
+              type="button"
+              className={TEXT_BUTTON}
+              disabled={busy !== null}
+              onClick={() => void logout(false)}
+            >
+              {busy === "one" ? "로그아웃하는 중…" : "이 기기에서 로그아웃"}
+            </button>
+            <span aria-hidden="true" className="text-line">
+              |
+            </span>
+            <button
+              type="button"
+              className={TEXT_BUTTON}
+              disabled={busy !== null}
+              onClick={() => {
+                setError(null);
+                setAskAll(true);
+              }}
+            >
+              모든 기기에서 로그아웃
+            </button>
+          </div>
+          <div>
+            <LeaveControl
+              promiseId={promiseId}
+              resolveSituation={resolveLeaveSituation}
+              onLeft={(cancelled) => onExit(leftNotice(cancelled), "register")}
+              onRelink={onRelink}
+              look="text"
+            />
+          </div>
+          <p className="mt-2 text-[11px] leading-4 text-sub">
+            로그아웃해도 참여와 제출한 시간은 그대로예요. 닉네임과 PIN으로 다시 로그인할 수 있어요.
+            이 기기에서 제출하지 않은 입력은 지워져요.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-2 @min-[40rem]:grid-cols-3">
+          <Button variant="secondary" disabled={busy !== null} onClick={() => void logout(false)}>
+            {busy === "one" ? "로그아웃하는 중…" : "이 기기에서 로그아웃"}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy !== null}
+            onClick={() => {
+              setError(null);
+              setAskAll(true);
+            }}
+          >
+            모든 기기에서 로그아웃
+          </Button>
+          <LeaveControl
+            promiseId={promiseId}
+            resolveSituation={resolveLeaveSituation}
+            onLeft={(cancelled) => onExit(leftNotice(cancelled), "register")}
+            onRelink={onRelink}
+          />
+        </div>
+      )}
       {error && !askAll && (
         <p role="alert" className="mt-2 text-sm text-danger">
           {error}

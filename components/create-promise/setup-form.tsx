@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent, type ReactNode } from "react";
 import { useHeaderIdentity, type Identity } from "@/components/common/identity";
 import { JourneyProgress } from "@/components/common/journey";
-import { Badge, Button, FIELD, FieldError, Notice } from "@/components/common/ui";
+import { Badge, Button, FieldError, Notice } from "@/components/common/ui";
 import { callApi, type StartedSettings } from "@/components/create-promise/api";
 import { Calendar } from "@/components/create-promise/calendar";
 import { DeadlinePicker } from "@/components/create-promise/deadline-picker";
@@ -39,8 +39,6 @@ import { seoulDateOf } from "@/lib/time/seoul";
 // 카운트다운이 0이 되어도 화면에서 막지 않는다. 만료 판정은 서버가 한다
 
 type Field = SetupField;
-
-export const SELECT = FIELD;
 
 export function SetupForm(props: {
   promiseId: string;
@@ -516,64 +514,6 @@ function PillStepper(props: {
         type="button"
         aria-label="정원 늘리기"
         className={round}
-        onClick={props.onPlus}
-        disabled={props.plusDisabled}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
-export function Section(props: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <fieldset>
-      <legend className="mb-2 text-sm font-medium">{props.title}</legend>
-      {props.children}
-      {props.hint && <p className="mt-1.5 text-xs text-sub">{props.hint}</p>}
-    </fieldset>
-  );
-}
-
-export function ReadOnlyValue({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-field border border-line bg-paper px-4 py-2">
-      <span className="block text-xs text-sub">{label}</span>
-      <span>{value.replaceAll("-", ".")}</span>
-    </div>
-  );
-}
-
-export function Stepper(props: {
-  label: string;
-  value: ReactNode;
-  suffix?: string;
-  onMinus: () => void;
-  onPlus: () => void;
-  minusDisabled: boolean;
-  plusDisabled: boolean;
-}) {
-  const button =
-    "flex size-control shrink-0 items-center justify-center rounded-control border border-line bg-paper text-lg text-ink hover:bg-faint disabled:cursor-not-allowed disabled:text-sub/40 disabled:hover:bg-paper";
-  return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        aria-label={`${props.label} 줄이기`}
-        className={button}
-        onClick={props.onMinus}
-        disabled={props.minusDisabled}
-      >
-        −
-      </button>
-      <div className="flex h-control flex-1 items-center justify-center rounded-control border border-line bg-paper px-2">
-        {props.value}
-        {props.suffix && <span className="ml-1 shrink-0">{props.suffix}</span>}
-      </div>
-      <button
-        type="button"
-        aria-label={`${props.label} 늘리기`}
-        className={button}
         onClick={props.onPlus}
         disabled={props.plusDisabled}
       >

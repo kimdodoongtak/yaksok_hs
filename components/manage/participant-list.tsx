@@ -23,6 +23,8 @@ export function ParticipantListPanel({
   canRemove,
   onRemoved,
   onAction,
+  defaultOpen = false,
+  side = false,
 }: {
   promiseId: string;
   list: ParticipantList | null;
@@ -30,8 +32,10 @@ export function ParticipantListPanel({
   canRemove: boolean;
   onRemoved: () => void;
   onAction: (action: ManageAction) => void;
+  defaultOpen?: boolean; // 처음부터 펼쳐 둔다(시간 입력 화면 사이드바)
+  side?: boolean; // 약속행 사이드바 카드: 접기 버튼 없이 늘 펼치고, 내 줄을 파랗게
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [asking, setAsking] = useState<ParticipantRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,27 +67,36 @@ export function ParticipantListPanel({
   const count = list ? `${list.currentParticipantCount} / ${list.participantLimit}명` : "…";
 
   return (
-    <section aria-label="참여자 명단" className={`${PANEL} mb-4 px-4 py-3 sm:px-5`}>
+    <section
+      aria-label="참여자 명단"
+      className={
+        side
+          ? "rounded-2xl bg-paper p-5 shadow-[0_2px_10px_rgb(31_43_67/0.05)]"
+          : `${PANEL} mb-4 px-4 py-3 @min-[40rem]:px-5`
+      }
+    >
       <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm">
-          <span className="font-medium">참여자</span>{" "}
+        <p className={`min-w-0 flex-1 ${side ? "text-base" : "text-sm"}`}>
+          <span className={side ? "font-bold" : "font-medium"}>참여자</span>{" "}
           <span className="text-sub" aria-label="현재 인원 / 정원">
             {count}
           </span>
         </p>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="participant-rows"
-          className="shrink-0 text-sm font-medium text-blue underline-offset-2 hover:underline"
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? "명단 접기" : "명단 보기"}
-        </button>
+        {!side && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="participant-rows"
+            className="shrink-0 text-sm font-medium text-blue underline-offset-2 hover:underline"
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? "명단 접기" : "명단 보기"}
+          </button>
+        )}
       </div>
 
-      {open && (
-        <div id="participant-rows" className="mt-3 border-t border-line pt-2">
+      {(open || side) && (
+        <div id="participant-rows" className={side ? "mt-3" : "mt-3 border-t border-line pt-2"}>
           {unstable && (
             <p className="mb-2 text-xs text-sub">
               명단을 새로 불러오지 못했어요. 마지막 명단이에요.
@@ -94,14 +107,23 @@ export function ParticipantListPanel({
               명단을 불러오고 있어요…
             </p>
           ) : (
-            <ol className="divide-y divide-line">
+            <ol className={side ? "space-y-1.5" : "divide-y divide-line"}>
               {list.participants.map((person, index) => (
-                <li key={person.participantId} className="py-2">
+                <li
+                  key={person.participantId}
+                  className={
+                    side
+                      ? `rounded-xl px-2.5 py-2 ${person.isMe ? "bg-blue-soft/70 ring-1 ring-blue/15" : ""}`
+                      : "py-2"
+                  }
+                >
                   <div className="flex min-h-9 items-center gap-3">
-                    <span className="rounded-full bg-faint p-0.5">
-                      <AnimalAvatar index={index} size={32} />
+                    <span className={side ? "" : "rounded-full bg-faint p-0.5"}>
+                      <AnimalAvatar index={index} size={side ? 34 : 32} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm">
+                    <span
+                      className={`min-w-0 flex-1 truncate text-sm ${side ? `font-bold ${person.isMe ? "text-ink" : ""}` : ""}`}
+                    >
                       {person.nickname}
                       {person.role === "host" && <Badge className="ml-1.5">방장</Badge>}
                       {person.isMe && (

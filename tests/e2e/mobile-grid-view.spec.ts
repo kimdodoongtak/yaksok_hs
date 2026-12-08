@@ -523,6 +523,7 @@ test("데스크톱: 모두의 시간 칸 상세는 그리드 아래 그대로(�
   const [a, b] = P.members;
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
+  await page.getByRole("tab", { name: "모두의 시간" }).click(); // 데스크톱도 탭 전환(약속행)
   await everyoneCell(page, "data-slot", slotMs(2, "09:00")).click();
   const panel = page.locator("[data-people-detail]");
   await expect(panel).toContainText("09:00–09:30 · 가능 2/4명");
