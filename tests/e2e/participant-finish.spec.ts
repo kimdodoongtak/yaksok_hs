@@ -28,6 +28,7 @@ import {
   selectedCount,
   storageKeys,
   text,
+  showDay,
 } from "./support/ui";
 
 const keys = (
@@ -44,6 +45,7 @@ test("일반 참여자 나가기: 확인 창·저장값 삭제·같은 닉네임
   await expect(mineOf(page).getByRole("button", { name: "약속 나가기" })).toBeVisible();
   // 제출 전 입력을 만들어 저장값이 생기게 한다
   await closeSide(page);
+  await showDay(page, seoulDate(4)); // 휴대폰은 한 주씩 넘긴다
   await dayToggle(page, seoulDate(4)).click();
   await expect.poll(async () => (await keys(page, P)).length).toBe(1);
   let leaves = 0;
@@ -293,6 +295,7 @@ test("방장이 하루 범위를 줄이면 제출 전 입력도 다음 폴링에
   const m = P.members[0];
   const { page } = await app.open(P, m.token, "참여자");
   await expectInputScreen(page, m.nickname);
+  await showDay(page, seoulDate(4)); // 휴대폰은 한 주씩 넘긴다
   await dayToggle(page, seoulDate(4)).click(); // 09~18시 하루 전체 18칸
   await expect.poll(() => selectedCount(page)).toBe(18);
   expect(await pressedCells(page)).toBe(18);

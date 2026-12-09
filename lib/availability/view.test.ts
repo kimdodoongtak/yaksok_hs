@@ -12,11 +12,13 @@ import {
   groupStateText,
   type GroupState,
   initialPage,
+  PAGE_DAYS,
   pageCount,
   parseUnit,
   pressGroup,
   restoreDay,
   toSlotRect,
+  weekLead,
 } from "./view";
 
 // 034 휴대폰 그리드 보기. 하루 10:00~14:00(30분 8칸) × 2일
@@ -157,37 +159,54 @@ describe("묶음 나누기 (034)", () => {
   });
 });
 
-describe("날짜 4일씩 넘기기 (034)", () => {
+describe("날짜 한 주(일~토)씩 넘기기 (034 → 약속행: 휴대폰도 달력 한 주 7칸)", () => {
+  // 2026-11-16은 월요일 → 첫 주 앞에 일요일 1칸이 비고, 10일은 [빈1 + 6일] · [4일 + 빈3]
   const WEEK = buildGrid({
     dateRangeStart: "2026-11-16",
-    dateRangeEnd: "2026-11-25", // 10일 → 4·4·2
+    dateRangeEnd: "2026-11-25",
     dailyStartTime: "09:00",
     dailyEndTime: "12:00",
   });
   const at = (day: number, row = 0) => cellMs(WEEK, { day, row });
 
-  it("첫날부터 4일씩 끊고 마지막은 남은 날", () => {
-    expect(pageCount(10)).toBe(3);
-    expect([0, 1, 2].map((p) => dayPage(10, p))).toEqual([
-      { start: 0, count: 4 },
-      { start: 4, count: 4 },
-      { start: 8, count: 2 },
+  it("한 구간은 7칸(일~토)", () => {
+    expect(PAGE_DAYS).toBe(7);
+  });
+
+  it("첫날 앞 빈칸 수 = 첫날 요일(일 0 ~ 토 6)", () => {
+    expect(weekLead("2026-11-15")).toBe(0); // 일
+    expect(weekLead("2026-11-16")).toBe(1); // 월
+    expect(weekLead("2026-12-11")).toBe(5); // 금
+    expect(weekLead("2026-12-12")).toBe(6); // 토
+  });
+
+  it("달력 주에 맞춰 끊는다: 첫 구간 앞은 빈칸, 마지막은 남은 날", () => {
+    expect(pageCount(10, PAGE_DAYS, 1)).toBe(2);
+    expect([0, 1].map((p) => dayPage(10, p, PAGE_DAYS, 1))).toEqual([
+      { start: 0, count: 6, before: 1 },
+      { start: 6, count: 4, before: 0 },
     ]);
-    expect(pageCount(3)).toBe(1);
-    expect(dayPage(3, 0)).toEqual({ start: 0, count: 3 });
+    // 금요일 시작 4일(금·토 | 일·월) → 두 주
+    expect(pageCount(4, PAGE_DAYS, 5)).toBe(2);
+    expect([0, 1].map((p) => dayPage(4, p, PAGE_DAYS, 5))).toEqual([
+      { start: 0, count: 2, before: 5 },
+      { start: 2, count: 2, before: 0 },
+    ]);
+    // 일요일 시작이면 빈칸 없이 7일씩
+    expect(dayPage(10, 0, PAGE_DAYS, 0)).toEqual({ start: 0, count: 7, before: 0 });
   });
 
   it("범위 밖 구간은 첫·마지막 구간으로 고정(날짜가 줄어든 경우)", () => {
-    expect(dayPage(10, 7)).toEqual({ start: 8, count: 2 });
-    expect(dayPage(5, -1)).toEqual({ start: 0, count: 4 });
+    expect(dayPage(10, 7, PAGE_DAYS, 1)).toEqual({ start: 6, count: 4, before: 0 });
+    expect(dayPage(10, -1, PAGE_DAYS, 1)).toEqual({ start: 0, count: 6, before: 1 });
   });
 
-  it("처음 구간 = 지나지 않은 첫 날이 들어 있는 구간", () => {
+  it("처음 구간 = 지나지 않은 첫 날이 들어 있는 주", () => {
     expect(initialPage(WEEK, at(0) - 1)).toBe(0); // 아직 시작 전
-    expect(initialPage(WEEK, at(5, 2))).toBe(1); // 6일째(11/21) 10:00 — 그날 10:30부터 남음
-    // 4일째(11/19) 마지막 칸까지 지났으면 다음 날(11/20)이 있는 둘째 구간
-    expect(initialPage(WEEK, at(3, WEEK.rows.length - 1))).toBe(1);
-    expect(initialPage(WEEK, at(9, WEEK.rows.length - 1))).toBe(2); // 모두 지남 → 마지막 구간
+    expect(initialPage(WEEK, at(5, 2))).toBe(0); // 6일째(11/21 토) — 첫 주
+    // 6일째(11/21 토) 마지막 칸까지 지났으면 다음 날(11/22 일)이 있는 둘째 주
+    expect(initialPage(WEEK, at(5, WEEK.rows.length - 1))).toBe(1);
+    expect(initialPage(WEEK, at(9, WEEK.rows.length - 1))).toBe(1); // 모두 지남 → 마지막 주
   });
 });
 

@@ -22,7 +22,6 @@ import {
   dialogOf,
   expectInputScreen,
   dayRange,
-  dayText,
   deadlineButton,
   expectNoHScroll,
   isMobile,
@@ -35,6 +34,9 @@ import {
   sideOf,
   rowNames,
   text,
+  showDay,
+  sameWeek,
+  weekRangeText,
 } from "./support/ui";
 import type { Page } from "@playwright/test";
 
@@ -198,15 +200,17 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
       text(host.page, "모든 참여자의 제출이 해제되어 다시 제출해야 해요."),
     ).toBeVisible();
     if (isMobile(mem.page)) {
-      // 휴대폰은 4일씩 넘긴다(034): 첫 구간 4일 + 다음 구간에 5일째
-      await expect(dayRange(mem.page)).toHaveText(
-        `${dayText(seoulDate(1))} – ${dayText(seoulDate(4))}`,
-        { timeout: 15_000 },
-      );
-      expect(await dayCount(mem.page)).toBe(4);
+      // 휴대폰은 한 주(일~토)씩 넘긴다(약속행): 첫 주에 든 날 + 다음 주에 나머지 = 5일
+      const days = [1, 2, 3, 4, 5].map((i) => seoulDate(i));
+      const inFirst = days.filter((d) => sameWeek(d, days[0])).length;
+      await expect(dayRange(mem.page)).toHaveText(weekRangeText(days[0]), { timeout: 15_000 });
+      await expect.poll(() => dayCount(mem.page), { timeout: 15_000 }).toBe(inFirst);
       await closeSide(mem.page); // 명단 확인 때 연 서랍을 닫는다
-      await mem.page.getByRole("button", { name: "다음 4일" }).filter({ visible: true }).click();
-      await expect(dayRange(mem.page)).toHaveText(dayText(seoulDate(5)));
+      if (inFirst < 5) {
+        await showDay(mem.page, days[4]);
+        await expect(dayRange(mem.page)).toHaveText(weekRangeText(days[4]));
+        await expect.poll(() => dayCount(mem.page)).toBe(5 - inFirst);
+      }
     } else {
       await expect.poll(() => dayCount(mem.page), { timeout: 15_000 }).toBe(5);
     }

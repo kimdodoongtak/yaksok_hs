@@ -75,6 +75,8 @@ async function handle(
             candidates: sliced.items.map((candidate) => ({
               startAt: toSeoulIsoString(candidate.startAt),
               endAt: toSeoulIsoString(candidate.endAt),
+              // 약속행 연속 후보: startAt ~ latestStartAt 사이 30분 경계에서 시작 시각을 골라 확정한다
+              latestStartAt: toSeoulIsoString(candidate.latestStartAt),
               availableParticipantCount: candidate.availableParticipantCount,
             })),
           }),

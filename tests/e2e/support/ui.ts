@@ -27,7 +27,12 @@ export async function isInputScreen(page: Page, nickname: string): Promise<boole
   );
 }
 
-export const CANDIDATES_TITLE = "응답이 마감됐어요";
+// 후보 화면(약속행): 큰 제목 대신 탭이 「시간표 | 후보 목록」으로 바뀐다. 후보 항목은 「후보 목록」 탭을 눌러야 보인다
+export const CANDIDATES_TITLE = "후보 목록";
+export async function openCandidateList(page: Page) {
+  await closeSide(page); // 휴대폰: 열린 「약속 정보」 서랍이 탭을 덮는다
+  await page.getByRole("tab", { name: "후보 목록" }).click();
+}
 export const RESULT_TEXT = "약속 시간이 확정됐어요";
 export const CANCELLED_TITLE = "취소된 약속이에요";
 export const JOIN_TITLE = "약속에 참여해 볼까요";
@@ -39,9 +44,14 @@ export const sideOf = (page: Page) => page.getByRole("complementary", { name: "�
 const sideTab = (page: Page) => page.getByRole("button", { name: "약속 정보", exact: true });
 export async function openSide(page: Page) {
   const tab = sideTab(page);
+  // 서랍은 lg(1024px) 미만에서만 있다. 좁은 화면은 ☰가 그려질 때까지 기다린다(이름이 먼저 뜨고 시간표·☰는 조금 뒤)
+  if ((page.viewportSize()?.width ?? 1280) < 1024)
+    await expect(tab).toBeVisible({ timeout: 15_000 });
   if (!(await tab.isVisible()) || (await tab.getAttribute("aria-expanded")) === "true") return;
   await tab.click();
   await expect(sideOf(page)).not.toHaveAttribute("inert");
+  // 서랍은 열리면 「약속 정보 닫기」로 포커스를 옮긴다. 그 전에 다른 버튼에 포커스를 주면 빼앗긴다
+  await expect(page.getByRole("button", { name: "약속 정보 닫기" })).toBeFocused();
 }
 export async function closeSide(page: Page) {
   const tab = sideTab(page);
@@ -139,8 +149,52 @@ export const myCell = (page: Page, ms: number) =>
 // 휴대폰 1시간·2시간 보기의 묶은 칸(첫 30분 칸 시각, 034)
 export const myGroup = (page: Page, ms: number) =>
   page.locator(`[aria-label="내 가능 시간"] button[data-group="${ms}"]`);
-// 휴대폰 날짜 넘기기 줄의 구간 글자 「11/16 (월) – 11/19 (목)」(보이는 탭의 것, 034)
+// 휴대폰 날짜 넘기기 줄의 구간 글자 「11월 16일 ~ 19일」(약속행 모양, 보이는 탭의 것, 034)
 export const dayRange = (page: Page) => page.locator("[data-day-range]").filter({ visible: true });
+// 휴대폰(약속행)은 한 주(일~토)씩 넘긴다. 날짜 계산은 "YYYY-MM-DD" 그대로(UTC 자정 기준, 요일만 본다)
+export const addDay = (ymd: string, n: number) => {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+export const weekStartOf = (ymd: string) => addDay(ymd, -new Date(`${ymd}T00:00:00Z`).getUTCDay());
+// 그 날짜가 든 한 주(일~토)의 넘기기 줄 문구. 약속 밖 날짜도 칸으로 보이므로 늘 7일
+export const weekRangeText = (ymd: string) =>
+  rangeText(weekStartOf(ymd), addDay(weekStartOf(ymd), 6));
+// 두 날짜가 같은 주(일~토)인지
+export const sameWeek = (a: string, b: string) => weekStartOf(a) === weekStartOf(b);
+// 휴대폰: 그 날짜가 든 주가 보일 때까지 「다음 주」·「이전 주」를 누른다. 넓은 화면(넘기기 없음)은 그대로
+export async function showDay(page: Page, ymd: string) {
+  for (let i = 0; i < 8; i += 1) {
+    const range = dayRange(page);
+    if ((await range.count()) === 0) return;
+    const shown = (await range.textContent()) ?? "";
+    if (shown === weekRangeText(ymd)) return;
+    const m = shown.match(/(\d+)월 (\d+)일/);
+    const first = m ? Number(m[1]) * 100 + Number(m[2]) : 0;
+    const target =
+      Number(weekStartOf(ymd).slice(5, 7)) * 100 + Number(weekStartOf(ymd).slice(8, 10));
+    // 해가 바뀌는 주(12월 → 1월)는 1월이 뒤
+    const later =
+      first >= 1200 && target < 200 ? true : first < 200 && target >= 1200 ? false : target > first;
+    await page
+      .getByRole("button", { name: later ? "다음 주" : "이전 주" })
+      .filter({ visible: true })
+      .click();
+    await expect(range).not.toHaveText(shown);
+  }
+}
+export const rangeText = (from: string, to = from) => {
+  const [m1, d1, m2, d2] = [
+    from.slice(5, 7),
+    from.slice(8, 10),
+    to.slice(5, 7),
+    to.slice(8, 10),
+  ].map(Number);
+  if (from === to) return `${m1}월 ${d1}일`;
+  return m1 === m2 ? `${m1}월 ${d1}일 ~ ${d2}일` : `${m1}월 ${d1}일 ~ ${m2}월 ${d2}일`;
+};
+// 날짜 하루 글자 「11/16 (월)」(하루 전체 선택 알림 등)
 export const dayText = (ymd: string) => {
   const d = new Date(`${ymd}T00:00:00Z`);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${WEEKDAY[d.getUTCDay()]})`;

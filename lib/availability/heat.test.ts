@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { buildGrid, cellMs } from "./grid";
-import { groupPeople, heatLevel, maxAvailable, peopleBySlot, rangesText } from "./heat";
+import {
+  candidateSlots,
+  candidateSpanAt,
+  groupPeople,
+  heatLevel,
+  maxAvailable,
+  peopleBySlot,
+  rangesText,
+  samePeople,
+} from "./heat";
 
 const A = Date.parse("2026-11-10T14:00:00+09:00");
 const B = Date.parse("2026-11-10T14:30:00+09:00");
@@ -137,5 +146,227 @@ describe("maxAvailable", () => {
     ]);
     expect(maxAvailable(map)).toBe(2);
     expect(maxAvailable(peopleBySlot([]))).toBe(0);
+  });
+});
+
+describe("samePeople (모두의 시간: 이웃 칸 이어 그리기, 약속행)", () => {
+  const p = (id: string) => ({ participantId: id, nickname: id, isHost: false, slots: [] });
+  it("가능한 사람이 똑같으면(순서 무관) 이어진다", () => {
+    expect(samePeople([p("1"), p("2")], [p("2"), p("1")])).toBe(true);
+  });
+  it("사람이 다르거나 수가 다르면 끊긴다", () => {
+    expect(samePeople([p("1"), p("2")], [p("1"), p("3")])).toBe(false);
+    expect(samePeople([p("1")], [p("1"), p("2")])).toBe(false);
+  });
+  it("빈 칸(0명)끼리는 잇지 않는다", () => {
+    expect(samePeople([], [])).toBe(false);
+    expect(samePeople(undefined, [p("1")])).toBe(false);
+    expect(samePeople([p("1")], undefined)).toBe(false);
+  });
+});
+
+describe("candidateSlots (약속행: 모두의 시간에서 후보가 될 칸 미리 표시)", () => {
+  const settings = {
+    dateRangeStart: "2026-11-11",
+    dateRangeEnd: "2026-11-12",
+    dailyStartTime: "09:00",
+    dailyEndTime: "13:00",
+    durationMinutes: 60,
+  };
+  const at = (date: string, time: string) => Date.parse(`${date}T${time}:00+09:00`);
+  const slotsFrom = (date: string, from: string, count: number) =>
+    Array.from({ length: count }, (_, i) => at(date, from) + i * 30 * 60_000);
+  const now = at("2026-11-10", "12:00");
+
+  it("2명 이상이 소요 시간 내내 함께 가능한 칸만 고른다", () => {
+    const set = candidateSlots(
+      settings,
+      [
+        {
+          participantId: "1",
+          nickname: "가",
+          isHost: true,
+          slots: slotsFrom("2026-11-11", "09:00", 6),
+        },
+        {
+          participantId: "2",
+          nickname: "나",
+          isHost: false,
+          slots: slotsFrom("2026-11-11", "09:30", 3),
+        },
+      ],
+      now,
+    );
+    // 공통 가능: 09:30~11:00 (3칸) ≥ 60분 → 세 칸 모두 후보, 값은 그 칸 후보의 인원
+    expect([...set.entries()].sort((a, b) => a[0] - b[0])).toEqual(
+      slotsFrom("2026-11-11", "09:30", 3).map((ms) => [ms, 2]),
+    );
+  });
+
+  it("함께 가능한 시간이 소요 시간보다 짧으면 표시하지 않는다", () => {
+    const set = candidateSlots(
+      settings,
+      [
+        {
+          participantId: "1",
+          nickname: "가",
+          isHost: true,
+          slots: slotsFrom("2026-11-11", "09:00", 1),
+        },
+        {
+          participantId: "2",
+          nickname: "나",
+          isHost: false,
+          slots: slotsFrom("2026-11-11", "09:00", 1),
+        },
+      ],
+      now,
+    );
+    expect(set.size).toBe(0);
+  });
+
+  it("혼자만 가능한 시간은 후보가 아니다", () => {
+    const set = candidateSlots(
+      settings,
+      [
+        {
+          participantId: "1",
+          nickname: "가",
+          isHost: true,
+          slots: slotsFrom("2026-11-11", "09:00", 6),
+        },
+      ],
+      now,
+    );
+    expect(set.size).toBe(0);
+  });
+
+  it("이미 지난 시작은 후보가 아니다", () => {
+    const slots = slotsFrom("2026-11-11", "09:00", 4);
+    const set = candidateSlots(
+      settings,
+      [
+        { participantId: "1", nickname: "가", isHost: true, slots },
+        { participantId: "2", nickname: "나", isHost: false, slots },
+      ],
+      at("2026-11-11", "09:30"),
+    );
+    // 시작 10:00만 남음 → 10:00, 10:30 칸
+    expect([...set.keys()].sort((a, b) => a - b)).toEqual(slotsFrom("2026-11-11", "10:00", 2));
+  });
+
+  it("limit을 주면 순위(인원 많은 순, 같으면 이른 순) 상위 후보의 칸만 고른다", () => {
+    const set = candidateSlots(
+      settings,
+      [
+        {
+          participantId: "1",
+          nickname: "가",
+          isHost: true,
+          slots: slotsFrom("2026-11-11", "09:00", 8),
+        },
+        {
+          participantId: "2",
+          nickname: "나",
+          isHost: false,
+          slots: slotsFrom("2026-11-11", "09:00", 8),
+        },
+        {
+          participantId: "3",
+          nickname: "다",
+          isHost: false,
+          slots: slotsFrom("2026-11-12", "09:00", 2),
+        },
+        {
+          participantId: "1b",
+          nickname: "라",
+          isHost: false,
+          slots: slotsFrom("2026-11-12", "09:00", 2),
+        },
+        {
+          participantId: "1c",
+          nickname: "마",
+          isHost: false,
+          slots: slotsFrom("2026-11-12", "09:00", 2),
+        },
+      ],
+      now,
+      1,
+    );
+    // 1위: 12일 09:00~10:00 3명. 11일 2명 후보는 빠진다
+    expect([...set.keys()].sort((a, b) => a - b)).toEqual(slotsFrom("2026-11-12", "09:00", 2));
+  });
+
+  it("여러 후보가 겹치는 칸은 가장 많은 인원으로 센다(순위가 높을수록 밝게 보이게)", () => {
+    const set = candidateSlots(
+      settings,
+      [
+        {
+          participantId: "1",
+          nickname: "가",
+          isHost: true,
+          slots: slotsFrom("2026-11-11", "09:00", 4),
+        },
+        {
+          participantId: "2",
+          nickname: "나",
+          isHost: false,
+          slots: slotsFrom("2026-11-11", "09:00", 4),
+        },
+        {
+          participantId: "3",
+          nickname: "다",
+          isHost: false,
+          slots: slotsFrom("2026-11-11", "09:00", 2),
+        },
+      ],
+      now,
+    );
+    // 09:00~10:00 3명 후보, 09:30~11:00 2명 후보 → 09:30 칸은 3명(더 높은 순위)
+    expect(set.get(at("2026-11-11", "09:00"))).toBe(3);
+    expect(set.get(at("2026-11-11", "09:30"))).toBe(3);
+    expect(set.get(at("2026-11-11", "10:00"))).toBe(2);
+    expect(set.get(at("2026-11-11", "10:30"))).toBe(2);
+  });
+});
+
+describe("candidateSpanAt (약속행: 시간표 칸을 눌러 바로 확정)", () => {
+  const settings = {
+    dateRangeStart: "2026-11-11",
+    dateRangeEnd: "2026-11-12",
+    dailyStartTime: "09:00",
+    dailyEndTime: "13:00",
+    durationMinutes: 60,
+  };
+  const at = (time: string) => Date.parse(`2026-11-11T${time}:00+09:00`);
+  const slotsFrom = (from: string, count: number) =>
+    Array.from({ length: count }, (_, i) => at(from) + i * 30 * 60_000);
+  const now = Date.parse("2026-11-10T12:00:00+09:00");
+  const people = [
+    { participantId: "1", nickname: "가", isHost: true, slots: slotsFrom("09:00", 4) },
+    { participantId: "2", nickname: "나", isHost: false, slots: slotsFrom("09:00", 4) },
+    { participantId: "3", nickname: "다", isHost: false, slots: slotsFrom("09:00", 2) },
+  ];
+
+  it("누른 칸을 품은 후보 중 인원이 가장 많은 후보와, 그 칸을 품는 가장 이른 시작을 준다", () => {
+    // 후보: 09:00~10:00 3명 / 09:30~11:00(시작 09:30~10:00) 2명
+    expect(candidateSpanAt(settings, people, now, at("09:30"))).toEqual({
+      startAt: at("09:00"),
+      latestStartAt: at("09:00"),
+      endAt: at("10:00"),
+      count: 3,
+      pickStart: at("09:00"),
+    });
+    expect(candidateSpanAt(settings, people, now, at("10:30"))).toEqual({
+      startAt: at("09:30"),
+      latestStartAt: at("10:00"),
+      endAt: at("11:00"),
+      count: 2,
+      pickStart: at("10:00"),
+    });
+  });
+
+  it("후보가 아닌 칸은 null", () => {
+    expect(candidateSpanAt(settings, people, now, at("11:00"))).toBeNull();
   });
 });

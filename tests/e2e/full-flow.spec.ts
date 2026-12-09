@@ -16,6 +16,7 @@ import { clickWithRateLimitRetry } from "./support/rate-limit-wait";
 import {
   CANCELLED_TITLE,
   CANDIDATES_TITLE,
+  openCandidateList,
   JOIN_TITLE,
   REGISTER_HOST_TITLE,
   dayToggle,
@@ -32,6 +33,7 @@ import {
   pickDeadline,
   showTab,
   text,
+  showDay,
 } from "./support/ui";
 import type { Page } from "@playwright/test";
 
@@ -44,7 +46,7 @@ const submittedCount = (j: unknown) =>
 
 async function showEveryone(page: Page) {
   await showTab(page, "모두의 시간");
-  await expect(text(page, "모두의 가능 시간")).toBeVisible();
+  await expect(page.getByRole("group", { name: "모두의 가능 시간" })).toBeVisible();
 }
 
 test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", async ({ app, seed }) => {
@@ -138,6 +140,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     ];
     for (const [i, person] of submitters.entries()) {
       await showTab(person.page, "내 시간");
+      await showDay(person.page, day); // 휴대폰은 한 주씩 넘긴다
       await dayToggle(person.page, day).click();
       await person.page.getByRole("button", { name: "가능 시간 제출" }).click();
       await expect(text(person.page, "제출했어요.")).toBeVisible();
@@ -199,18 +202,19 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     await watched;
     for (const person of people) {
       await expect(person.page.getByRole("button", { name: "이 시간으로 확정" })).toHaveCount(0);
-      await expect(text(person.page, "방장이 이 중에서 최종 확정할 때까지")).toBeVisible();
+      await expect(text(person.page, "방장이 확정할 때까지")).toBeVisible();
     }
   });
 
   let confirmedDate = "";
   await test.step("후보 확인 → 확정 → 결과가 모두에게", async () => {
-    // 명단(열려 있음)도 목록이라 확정 버튼이 있는 후보 항목만 고른다
+    // 후보 항목은 「후보 목록」 탭 안(약속행). 이름표도 목록이라 확정 버튼이 있는 후보 항목만 고른다
+    await openCandidateList(hp);
     const first = hp
       .locator("li")
       .filter({ has: hp.getByRole("button", { name: "이 시간으로 확정" }) })
       .first();
-    await expect(first.getByText("4명 가능")).toBeVisible();
+    await expect(first.getByText("4명", { exact: true })).toBeVisible();
     confirmedDate = (await first.locator("p").first().innerText()).trim();
     const clock = changeClock();
     const watched = watchAll(

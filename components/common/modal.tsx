@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { modalKeyAction, shouldCloseOnBackdrop } from "@/lib/ui/modal";
+import { lockBodyScroll } from "@/lib/ui/scroll-lock";
 import { Button, IconButton } from "./ui";
 
 // 공통 확인 창 (029 19-1, Figma Dialogs: ConfirmScheduleDialog·DialogHeader)
@@ -102,10 +103,9 @@ function ModalFrame({
     const panel = panelRef.current;
     const target = panel?.querySelector<HTMLElement>("[data-autofocus]") ?? panel;
     target?.focus();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockBodyScroll(); // 여러 겹(서랍 등)과 함께 써도 다 닫히면 풀린다
     return () => {
-      document.body.style.overflow = overflow;
+      unlock();
       if (opener && opener.isConnected) opener.focus();
     };
   }, []);

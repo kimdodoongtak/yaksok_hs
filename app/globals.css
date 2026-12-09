@@ -14,7 +14,16 @@
   --color-sub: #586780; /* 보조·비활성 글자 (이전 #68758a) */
   --color-ink: #2b43c4; /* 눌림 버튼, 보조 버튼 글자, 히트맵 4단계 (이전 #294baf) */
   --color-blue: #3854df; /* 주 버튼, 선택, 포커스 (이전 #4063d8) */
-  --color-blue-soft: #e7edff; /* 선택 탭·범위·배지, 히트맵 2단계 (이전 #e6edff) */
+  --color-blue-soft: #e7edff; /* 선택 탭·범위·배지, 내 시간 선택 칸 (이전 #e6edff) */
+  --color-blue-line: #93a8f3; /* 내 시간 선택 칸 테두리 (약속행) */
+  /* 모두의 시간 히트맵 0~4단계 + 글자 (약속행) */
+  --color-heat-0: #edf0f4;
+  --color-heat-1: #c6d7ff;
+  --color-heat-2: #8baef2;
+  --color-heat-3: #496dcc;
+  --color-heat-4: #294c9e;
+  --color-cand: #4678ff; /* 모두의 시간: 후보 ★ 범례 (약속행) */
+  --color-heat-ink: #243f73;
   --color-danger: #cc201b; /* 위험 버튼, 오류 테두리·글자 (이전 #b63838) */
   --color-scrim: rgb(31 43 67 / 0.28); /* 확인 창 뒤 덮개 */
 
@@ -27,7 +36,7 @@
   --spacing-control: 3rem; /* 버튼 48px */
   --spacing-field: 2.75rem; /* 입력란 44px (이전 52px, 약속행처럼 낮춤) */
   --spacing-icon: 2.75rem; /* 아이콘 버튼·달력 날짜 칸 44px */
-  --spacing-slot: 1.875rem; /* 30분 칸 30px */
+  --spacing-slot: 2.125rem; /* 칸 34px — 단위와 상관없이 같은 높이(약속행, 이전 30px) */
   --spacing-header: 5rem; /* 데스크톱 헤더 80px */
 
   /* 콘텐츠 폭 (max-w-page, max-w-card, max-w-dialog) */
@@ -120,6 +129,74 @@ h3 {
 }
 @media (prefers-reduced-motion: reduce) {
   .stamp-arrive {
+    animation: none;
+  }
+}
+
+/* 잠깐 뜨는 알림(제출했어요): 살짝 올라오며 나타났다가 흐려지며 사라진다 */
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 모두의 시간 말풍선 꼬리(약속행): 누른 칸 쪽으로 작은 마름모 */
+.people-bubble {
+  animation: bubble-in 120ms ease-out;
+}
+.people-bubble::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--color-paper);
+  transform: rotate(45deg);
+}
+.people-bubble[data-side="right"]::after {
+  left: -6px;
+  top: calc(var(--ay) - 5px);
+  border-left: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+}
+.people-bubble[data-side="left"]::after {
+  right: -6px;
+  top: calc(var(--ay) - 5px);
+  border-right: 1px solid var(--color-line);
+  border-top: 1px solid var(--color-line);
+}
+.people-bubble[data-side="above"]::after {
+  bottom: -6px;
+  left: calc(var(--ax) - 5px);
+  border-right: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+}
+.people-bubble[data-side="below"]::after {
+  top: -6px;
+  left: calc(var(--ax) - 5px);
+  border-left: 1px solid var(--color-line);
+  border-top: 1px solid var(--color-line);
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .people-bubble {
     animation: none;
   }
 }

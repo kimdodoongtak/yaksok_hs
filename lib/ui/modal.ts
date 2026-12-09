@@ -17,11 +17,10 @@ export function modalKeyAction(input: {
   if (key !== "Tab") return { kind: "none" };
   // 요청 중이라 모든 버튼이 막혔으면 창(-1 = 창 자체)에 머문다
   if (focusableCount === 0) return { kind: "focus", index: -1 };
+  // 브라우저 기본 Tab에 맡기지 않는다: 사파리는 기본 설정에서 Tab이 버튼을 건너뛰어 창 밖으로 빠진다
   const last = focusableCount - 1;
-  if (shiftKey) {
-    return focusIndex <= 0 ? { kind: "focus", index: last } : { kind: "none" };
-  }
-  return focusIndex === -1 || focusIndex >= last ? { kind: "focus", index: 0 } : { kind: "none" };
+  if (shiftKey) return { kind: "focus", index: focusIndex <= 0 ? last : focusIndex - 1 };
+  return { kind: "focus", index: focusIndex === -1 || focusIndex >= last ? 0 : focusIndex + 1 };
 }
 
 // 바깥(덮개)을 눌렀다 바깥에서 뗐을 때만 닫는다. 창 안에서 글자를 끌다 바깥에서 뗀 경우는 닫지 않는다

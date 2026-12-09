@@ -4,6 +4,8 @@ import {
   formatSeoulRange,
   inviteUrl,
   isAvailableThroughout,
+  candidatePeople,
+  spanStarts,
   type CandidateItem,
 } from "./format";
 
@@ -120,5 +122,89 @@ describe("inviteUrl", () => {
     expect(inviteUrl("https://example.com", "abc_DEF-123")).toBe(
       "https://example.com/p/abc_DEF-123",
     );
+  });
+});
+
+describe("spanStarts (약속행 연속 후보에서 고를 수 있는 시작)", () => {
+  it("startAt ~ latestStartAt을 30분씩, 각 구간 길이는 endAt - latestStartAt", () => {
+    expect(
+      spanStarts({
+        startAt: "2026-11-11T09:00:00+09:00",
+        endAt: "2026-11-11T12:00:00+09:00",
+        latestStartAt: "2026-11-11T10:00:00+09:00",
+        availableParticipantCount: 3,
+      }),
+    ).toEqual([
+      { startAt: "2026-11-11T09:00:00+09:00", endAt: "2026-11-11T11:00:00+09:00" },
+      { startAt: "2026-11-11T09:30:00+09:00", endAt: "2026-11-11T11:30:00+09:00" },
+      { startAt: "2026-11-11T10:00:00+09:00", endAt: "2026-11-11T12:00:00+09:00" },
+    ]);
+  });
+  it("latestStartAt이 없거나 startAt과 같으면 후보 그대로 하나", () => {
+    const one = {
+      startAt: "2026-11-11T09:00:00+09:00",
+      endAt: "2026-11-11T11:00:00+09:00",
+      availableParticipantCount: 2,
+    };
+    expect(spanStarts(one)).toEqual([{ startAt: one.startAt, endAt: one.endAt }]);
+    expect(spanStarts({ ...one, latestStartAt: one.startAt })).toEqual([
+      { startAt: one.startAt, endAt: one.endAt },
+    ]);
+  });
+});
+
+describe("candidatePeople (약속행: 후보 목록에 가능한 사람 명단)", () => {
+  const t = (time: string) => Date.parse(`2026-11-11T${time}:00+09:00`);
+  const range = (from: string, n: number) =>
+    Array.from({ length: n }, (_, i) => t(from) + i * 1_800_000);
+  const people = [
+    {
+      participantId: "1",
+      nickname: "방장",
+      isHost: true,
+      submitted: true,
+      slots: range("09:00", 6),
+    },
+    {
+      participantId: "2",
+      nickname: "민지",
+      isHost: false,
+      submitted: true,
+      slots: range("09:00", 4),
+    },
+    {
+      participantId: "3",
+      nickname: "도윤",
+      isHost: false,
+      submitted: true,
+      slots: range("10:00", 2),
+    },
+    {
+      participantId: "4",
+      nickname: "미제출",
+      isHost: false,
+      submitted: false,
+      slots: range("09:00", 6),
+    },
+  ];
+
+  it("후보 구간(소요 시간) 내내 가능한 제출자만 등록순으로", () => {
+    const list = candidatePeople(people, {
+      startAt: "2026-11-11T09:00:00+09:00",
+      endAt: "2026-11-11T11:00:00+09:00",
+      availableParticipantCount: 2,
+    });
+    expect(list.map((p) => p.nickname)).toEqual(["방장", "민지"]);
+  });
+
+  it("연속 후보는 시작 하나(가장 이른 시작)의 구간으로 센다 — 같은 묶음은 사람이 같다", () => {
+    const list = candidatePeople(people, {
+      startAt: "2026-11-11T09:00:00+09:00",
+      latestStartAt: "2026-11-11T10:00:00+09:00",
+      endAt: "2026-11-11T12:00:00+09:00",
+      availableParticipantCount: 1,
+    });
+    // 소요 2시간 → 09:00~11:00 내내: 방장·민지
+    expect(list.map((p) => p.nickname)).toEqual(["방장", "민지"]);
   });
 });

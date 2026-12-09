@@ -80,6 +80,54 @@ export function computeCandidates(input: {
   );
 }
 
+// 약속행: 최소 시간보다 긴 연속 가능 시간은 후보 하나로 (2026-12-09 사용자 결정)
+// 같은 날 30분 간격으로 이어지는 후보 시작점들 중 공통 가능한 사람(집합)이 똑같으면 한 덩어리로 묶는다.
+// startAt = 첫 시작, latestStartAt = 마지막 시작, endAt = 마지막 시작 + 소요 시간.
+// 방장은 확정할 때 startAt ~ latestStartAt 중 시작 시각을 고르고, 확정 재검증은 그 시작점 하나를 그대로 본다
+export type CandidateSpan = Candidate & { latestStartAt: Date };
+
+export function computeCandidateSpans(input: {
+  settings: CandidateSettings;
+  participants: readonly CandidateParticipant[];
+  now: Date;
+}): CandidateSpan[] {
+  const context = candidateContext(input);
+  if (context.index.size < MIN_CANDIDATE_PARTICIPANTS) return [];
+  const { settings } = context;
+  const durationMs = settings.durationMinutes * MINUTE_MS;
+  const spans: CandidateSpan[] = [];
+
+  for (let day = context.firstDay; day <= context.lastDay; day += DAY_MS) {
+    let open: { span: CandidateSpan; key: string } | null = null; // 날이 바뀌면 잇지 않는다
+    for (
+      let minute = settings.dailyStartMinute;
+      minute + settings.durationMinutes <= settings.dailyEndMinute;
+      minute += SLOT_MINUTES
+    ) {
+      const start = day + minute * MINUTE_MS;
+      const verdict = evaluateStart(context, start);
+      if (!verdict.ok) {
+        open = null;
+        continue;
+      }
+      const key = context.index.common.join(","); // evaluateStart가 남긴 공통 가능 집합
+      if (open && open.key === key && open.span.latestStartAt.getTime() === start - SLOT_MS) {
+        open.span.latestStartAt = new Date(start);
+        open.span.endAt = new Date(start + durationMs);
+        continue;
+      }
+      open = { span: { ...verdict.candidate, latestStartAt: new Date(start) }, key };
+      spans.push(open.span);
+    }
+  }
+
+  return spans.sort(
+    (a, b) =>
+      b.availableParticipantCount - a.availableParticipantCount ||
+      a.startAt.getTime() - b.startAt.getTime(),
+  );
+}
+
 export type CandidateVerdict =
   { ok: true; candidate: Candidate } | { ok: false; reason: CandidateRejection };
 

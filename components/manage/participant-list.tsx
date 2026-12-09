@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/common/modal";
 import { Badge, PANEL } from "@/components/common/ui";
 import { callApi } from "@/components/create-promise/api";
@@ -11,6 +11,7 @@ import {
 } from "@/components/result/api-types";
 import { classifyRemoveFailure, type ManageAction } from "@/lib/manage/failure";
 import { AnimalAvatar } from "@/components/common/animal-avatar";
+import { usePersonView, useSideClose } from "@/components/result/sidebar-slot";
 
 // 참여자 명단 (MEMBER-API-06)과 내보내기 (MEMBER-API-08) (027)
 // - 모든 참여자가 본다. 등록순(서버 순서 그대로)·방장 표시·내 항목. 제출 여부는 API에 없어 보이지 않는다(MEMBER-08-02)
@@ -36,6 +37,10 @@ export function ParticipantListPanel({
   side?: boolean; // 약속행 사이드바 카드: 접기 버튼 없이 늘 펼치고, 내 줄을 파랗게
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  // 사이드바(side)에서 이름을 누르면 시간표가 그 사람의 시간을 보여 준다(약속행). 나를 누르면 내 시간
+  const personView = usePersonView();
+  const closeSide = useSideClose();
+  const pickable = side && personView !== null;
   const [asking, setAsking] = useState<ParticipantRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,25 +118,47 @@ export function ParticipantListPanel({
                   key={person.participantId}
                   className={
                     side
-                      ? `rounded-xl px-2.5 py-2 ${person.isMe ? "bg-blue-soft/70 ring-1 ring-blue/15" : ""}`
+                      ? `rounded-xl px-2.5 py-2 ${
+                          (
+                            personView?.person
+                              ? personView.person === person.participantId
+                              : person.isMe
+                          )
+                            ? "bg-blue-soft/70 ring-1 ring-blue/15"
+                            : ""
+                        }`
                       : "py-2"
                   }
                 >
                   <div className="flex min-h-9 items-center gap-3">
-                    <span className={side ? "" : "rounded-full bg-faint p-0.5"}>
-                      <AnimalAvatar index={index} size={side ? 34 : 32} />
-                    </span>
-                    <span
-                      className={`min-w-0 flex-1 truncate text-sm ${side ? `font-bold ${person.isMe ? "text-ink" : ""}` : ""}`}
+                    <PersonButton
+                      pickable={pickable}
+                      pressed={
+                        personView?.person
+                          ? personView.person === person.participantId
+                          : person.isMe
+                      }
+                      label={`${person.nickname}의 시간 보기`}
+                      onPick={() => {
+                        personView?.setPerson(person.isMe ? null : person.participantId);
+                        closeSide();
+                      }}
                     >
-                      {person.nickname}
-                      {person.role === "host" && <Badge className="ml-1.5">방장</Badge>}
-                      {person.isMe && (
-                        <Badge tone="muted" className="ml-1.5">
-                          나
-                        </Badge>
-                      )}
-                    </span>
+                      <span className={side ? "" : "rounded-full bg-faint p-0.5"}>
+                        <AnimalAvatar index={index} size={side ? 34 : 32} />
+                      </span>
+                      <span
+                        className={`min-w-0 flex-1 truncate text-left text-sm ${side ? `font-bold ${person.isMe ? "text-ink" : ""}` : ""}`}
+                      >
+                        {person.nickname}
+                        {person.role === "host" && <Badge className="ml-1.5">방장</Badge>}
+                        {person.isMe && (
+                          <Badge tone="muted" className="ml-1.5">
+                            나
+                          </Badge>
+                        )}
+                      </span>
+                    </PersonButton>
                     {canRemove && !person.isMe && (
                       <button
                         type="button"
@@ -170,5 +197,33 @@ export function ParticipantListPanel({
         <p>이 약속에 다시 로그인할 수 없고, 입력은 집계에서 빠져요.</p>
       </ConfirmDialog>
     </section>
+  );
+}
+
+// 사이드바 이름 줄: 누를 수 있으면 버튼(아이콘 + 이름), 아니면 그대로
+function PersonButton({
+  pickable,
+  pressed,
+  label,
+  onPick,
+  children,
+}: {
+  pickable: boolean;
+  pressed: boolean;
+  label: string;
+  onPick: () => void;
+  children: ReactNode;
+}) {
+  if (!pickable) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      aria-label={label}
+      onClick={onPick}
+      className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 outline-none focus-visible:ring-2 focus-visible:ring-blue/40"
+    >
+      {children}
+    </button>
   );
 }

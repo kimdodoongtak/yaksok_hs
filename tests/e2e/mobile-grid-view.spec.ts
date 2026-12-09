@@ -15,6 +15,9 @@ import {
   myGroup,
   pressedCells,
   selectedCount,
+  sameWeek,
+  showDay,
+  weekRangeText,
 } from "./support/ui";
 
 // 날짜 범위 시작이 내일(seoulDate(1))이라 slotMs(2, …)는 두 번째 열
@@ -31,8 +34,6 @@ const unitButton = (page: Page, label: string) =>
   page.getByRole("group", { name: "표시 단위" }).getByRole("button", { name: label, exact: true });
 const visibleButton = (page: Page, name: string) =>
   page.getByRole("button", { name }).filter({ visible: true });
-const headerCount = (page: Page, grid: string) =>
-  page.locator(`[aria-label="${grid}"] > div > div.h-12`).count();
 const modeButton = (page: Page) => page.getByRole("button", { name: "드래그로 선택" });
 const dockTop = (page: Page) =>
   page.evaluate(() => document.querySelector("[data-drag-dock]")!.getBoundingClientRect().top);
@@ -43,12 +44,17 @@ async function center(locator: ReturnType<Page["locator"]>) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-test("휴대폰: 날짜 4일씩 넘기기 — 첫·마지막 구간 버튼 흐림, 가로 스크롤 없음, 「모두의 시간」과 같은 구간", async ({
+test("휴대폰: 날짜 한 주(일~토)씩 넘기기 — 첫·마지막 주 버튼 흐림, 가로 스크롤 없음, 「모두의 시간」과 같은 주", async ({
   seed,
   app,
 }) => {
   mobileOnly();
-  const P = await seed.collecting({ members: 0, settings: WEEK });
+  // 10일이면 요일과 상관없이 2~3주에 걸친다
+  const days = Array.from({ length: 10 }, (_, i) => seoulDate(i + 1));
+  const P = await seed.collecting({
+    members: 0,
+    settings: { ...WEEK, dateRange: { startDate: days[0], endDate: days[9] } },
+  });
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
 
@@ -56,60 +62,63 @@ test("휴대폰: 날짜 4일씩 넘기기 — 첫·마지막 구간 버튼 흐�
     page.getByRole("heading", { name: "내 가능 시간" }),
     "휴대폰은 제목 줄 없음(탭 「내 시간」과 겹침)",
   ).toBeHidden();
-  await expect(dayRange(page)).toHaveText(`${dayText(seoulDate(1))} – ${dayText(seoulDate(4))}`);
-  await expect(visibleButton(page, "이전 4일")).toBeDisabled();
-  await expect(visibleButton(page, "다음 4일")).toBeEnabled();
-  expect(await headerCount(page, "내 가능 시간")).toBe(4);
+  await expect(dayRange(page)).toHaveText(weekRangeText(days[0]));
+  await expect(visibleButton(page, "이전 주")).toBeDisabled();
+  await expect(visibleButton(page, "다음 주")).toBeEnabled();
+  // 첫 주에 든 날만 고를 칸이 있다(약속 밖 날은 빈칸)
+  const inFirst = days.filter((d) => sameWeek(d, days[0]));
+  for (let i = 0; i < 10; i += 1)
+    await expect(myCell(page, slotMs(i + 1, "09:00"))).toHaveCount(i < inFirst.length ? 1 : 0);
   const grid = page.locator('[aria-label="내 가능 시간"]');
   expect(
     await grid.evaluate((el) => el.scrollWidth <= el.clientWidth),
     "그리드 가로 스크롤 없음",
   ).toBe(true);
-  // 4일이 그리드 폭에 딱 맞는다: 마지막 날 칸의 오른쪽 끝 = 그리드 안쪽 오른쪽 끝
-  const last = (await myCell(page, slotMs(4, "09:00")).boundingBox())!;
-  const frame = (await grid.boundingBox())!;
-  expect(Math.abs(last.x + last.width - (frame.x + frame.width - 1))).toBeLessThan(2);
 
-  await visibleButton(page, "다음 4일").tap();
-  await expect(dayRange(page)).toHaveText(`${dayText(seoulDate(5))} – ${dayText(seoulDate(7))}`);
-  await expect(visibleButton(page, "다음 4일")).toBeDisabled();
-  await expect(visibleButton(page, "이전 4일")).toBeEnabled();
-  expect(await headerCount(page, "내 가능 시간"), "마지막 구간은 남은 3일").toBe(3);
+  const second = days[inFirst.length];
+  await visibleButton(page, "다음 주").tap();
+  await expect(dayRange(page)).toHaveText(weekRangeText(second));
+  await expect(visibleButton(page, "이전 주")).toBeEnabled();
   await expect(myCell(page, slotMs(1, "09:00"))).toHaveCount(0);
-  await expect(myCell(page, slotMs(5, "09:00"))).toHaveCount(1);
+  await expect(myCell(page, slotMs(inFirst.length + 1, "09:00"))).toHaveCount(1);
 
   await page.getByRole("tab", { name: "모두의 시간" }).tap();
-  await expect(dayRange(page), "탭을 바꿔도 같은 구간").toHaveText(
-    `${dayText(seoulDate(5))} – ${dayText(seoulDate(7))}`,
-  );
+  await expect(dayRange(page), "탭을 바꿔도 같은 주").toHaveText(weekRangeText(second));
   const everyone = (ms: number) =>
     page.locator(`[aria-label="모두의 가능 시간"] button[data-slot="${ms}"]`);
-  await expect(everyone(slotMs(5, "09:00"))).toHaveCount(1);
+  await expect(everyone(slotMs(inFirst.length + 1, "09:00"))).toHaveCount(1);
   await expect(everyone(slotMs(1, "09:00"))).toHaveCount(0);
-  await visibleButton(page, "이전 4일").tap();
-  await expect(dayRange(page)).toHaveText(`${dayText(seoulDate(1))} – ${dayText(seoulDate(4))}`);
+
+  // 마지막 주까지 가면 「다음 주」가 흐려진다
+  await showDay(page, days[9]);
+  await expect(dayRange(page)).toHaveText(weekRangeText(days[9]));
+  await expect(visibleButton(page, "다음 주")).toBeDisabled();
+  await showDay(page, days[0]);
+  await expect(dayRange(page)).toHaveText(weekRangeText(days[0]));
   await page.getByRole("tab", { name: "내 시간" }).tap();
-  await expect(dayRange(page)).toHaveText(`${dayText(seoulDate(1))} – ${dayText(seoulDate(4))}`);
+  await expect(dayRange(page)).toHaveText(weekRangeText(days[0]));
   await expectNoHScroll(page);
 });
 
-test("휴대폰: 처음 열면 오늘(지나지 않은 첫 날)이 든 구간", async ({ seed, app }) => {
+test("휴대폰: 처음 열면 오늘(지나지 않은 첫 날)이 든 주", async ({ seed, app }) => {
   mobileOnly();
   const P = await seed.collecting({
     members: 0,
-    settings: { ...WEEK, dateRange: { startDate: seoulDate(0), endDate: seoulDate(3) } },
+    settings: { ...WEEK, dateRange: { startDate: seoulDate(0), endDate: seoulDate(8) } },
   });
-  // 약속 범위 첫날을 5일 전으로 옮긴다(화면만 확인, API로는 지난 날짜를 고를 수 없음) → 구간 [-5~-2] [-1~2] [3]
+  // 약속 범위 첫날을 8일 전으로 옮긴다(화면만 확인, API로는 지난 날짜를 고를 수 없음) → 앞뒤로 다른 주가 있다
   await db().query(`UPDATE promises SET date_range_start = $2::date WHERE id = $1`, [
     P.promiseId,
-    seoulDate(-5),
+    seoulDate(-8),
   ]);
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
-  // 22:00 뒤에 돌면 오늘 칸이 모두 지나 첫 날이 내일이 되지만 같은 구간이다
-  await expect(dayRange(page)).toHaveText(`${dayText(seoulDate(-1))} – ${dayText(seoulDate(2))}`);
-  await expect(visibleButton(page, "이전 4일")).toBeEnabled();
-  await expect(visibleButton(page, "다음 4일")).toBeEnabled();
+  // 22:00 뒤에 돌면 오늘 칸이 모두 지나 첫 날이 내일이 된다(토요일이면 다음 주)
+  const shown = (await dayRange(page).textContent())?.trim();
+  expect([weekRangeText(seoulDate(0)), weekRangeText(seoulDate(1))]).toContain(shown);
+  await expect(visibleButton(page, "이전 주")).toBeEnabled();
+  if (shown === weekRangeText(seoulDate(0)))
+    await expect(visibleButton(page, "다음 주")).toBeEnabled();
 });
 
 test("휴대폰: 표시 단위 30분·1시간·2시간 — n/m 표시, 묶은 칸 누름, 단위를 바꿔도 선택 그대로, 기기에 기억", async ({
@@ -226,7 +235,7 @@ test("휴대폰: 날짜 머리글 하루 토글 → 「되돌리기」 알림(�
   await expect.poll(() => selectedCount(page)).toBe(1);
 });
 
-test("휴대폰: 범례는 제출 바 「?」를 눌렀을 때만 — 칸 모양 네 가지 한 줄과 하루 선택 한 줄", async ({
+test("휴대폰: 칸 모양 안내는 「사용법」 안의 시간표 단계에만 — 네 가지 견본", async ({
   seed,
   app,
 }) => {
@@ -236,23 +245,24 @@ test("휴대폰: 범례는 제출 바 「?」를 눌렀을 때만 — 칸 모양
   await expectInputScreen(page, P.hostNick);
   const legend = page.locator("[data-cell-key]").filter({ visible: true });
   await expect(legend).toHaveCount(0);
-  const help = page.getByRole("button", { name: "칸 색 안내" });
-  await expect(help).toHaveAttribute("aria-expanded", "false");
-  await help.tap();
-  await expect(help).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "사용법" }).tap();
+  const guide = page.locator("dialog[data-coachmarks]");
+  await expect(guide).toBeVisible();
+  await expect(guide).toContainText("사용법");
+  // 시간표 단계까지 넘긴다
+  for (let i = 0; i < 6; i += 1) {
+    if (await guide.getByRole("heading", { name: "가능한 시간을 칠해 주세요" }).isVisible()) break;
+    await guide.getByRole("button", { name: "다음", exact: true }).tap();
+  }
+  await expect(guide.getByRole("heading", { name: "가능한 시간을 칠해 주세요" })).toBeVisible();
   await expect(legend).toHaveCount(1);
-  const panel = page.locator("#grid-help");
-  const names = await panel
+  const names = await guide
     .locator("[data-cell-key] > span")
     .evaluateAll((items) => items.map((el) => el.textContent?.trim()));
   // 견본 글자(n/m·—) + 이름. 선택 견본의 체크는 SVG라 글자가 없다
   expect(names).toEqual(["선택", "n/m일부", "—지난 시간", "선택 안 함"]);
-  const tops = await panel
-    .locator("[data-cell-key] > span")
-    .evaluateAll((items) => items.map((el) => Math.round(el.getBoundingClientRect().top)));
-  expect(new Set(tops).size, "견본 네 가지가 한 줄").toBe(1);
-  await expect(panel.locator("p")).toHaveText(["날짜를 누르면 하루 전체를 골라요."]);
-  await help.tap();
+  await guide.getByRole("button", { name: "건너뛰기" }).tap();
+  await expect(guide).toBeHidden();
   await expect(legend).toHaveCount(0);
 });
 
@@ -260,38 +270,37 @@ test("휴대폰: 범례는 제출 바 「?」를 눌렀을 때만 — 칸 모양
 async function expectToolbarOneLine(page: Page) {
   const unit = (await page.getByRole("group", { name: "표시 단위" }).boundingBox())!;
   const drag = (await modeButton(page).boundingBox())!;
-  expect(Math.abs(unit.y - drag.y), "단위 선택과 드래그 버튼이 같은 줄").toBeLessThan(2);
+  // 높이가 달라(단위 선택 40px) 윗변 대신 세로 가운데를 비교한다
+  const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+  expect(Math.abs(mid(unit) - mid(drag)), "단위 선택과 드래그 버튼이 같은 줄").toBeLessThan(2);
   const bar = (await page.locator("[data-toolbar]").boundingBox())!;
   expect(drag.x + drag.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
   await expectNoHScroll(page);
 }
 
-// 제출 바 선택 요약: 좁은 화면은 짧은 문구 한 줄(잘리지 않음), 화면 낭독기용 전체 문구는 그대로 남는다
-async function expectSummaryOneLine(page: Page, short: string, full: string) {
+// 제출 바 첫 줄(약속행): 상태 점·「아직 제출 전」 등과 「마감까지」가 한 줄. 보이는 선택 요약 문구는 없고
+// (사용자 요청으로 뺐다) 화면 낭독기용 전체 문구만 남는다
+async function expectSummaryOneLine(page: Page, full: string) {
   const line = page.locator("[data-selected-slots]");
-  const shown = line.locator("[data-summary-short]");
-  await expect(shown).toHaveText(short);
-  await expect(shown).toBeVisible();
-  await expect(shown).toHaveAttribute("aria-hidden", "true");
-  const box = await line.evaluate((el) => ({
+  await expect(line).toHaveText(full);
+  const row = line.locator("xpath=../..");
+  const box = await row.evaluate((el) => ({
     height: el.getBoundingClientRect().height,
     lineHeight: parseFloat(getComputedStyle(el).lineHeight),
     cut: el.scrollWidth > el.clientWidth,
   }));
-  expect(box.height, "제출 바 문구 한 줄").toBeLessThan(box.lineHeight * 1.5);
+  expect(box.height, "제출 바 첫 줄 한 줄").toBeLessThan(box.lineHeight * 1.5 + 8);
   expect(box.cut, "말줄임 없이 다 보임").toBe(false);
-  // 접근성 트리: 전체 문구만 있고 짧은 문구(aria-hidden)는 없다
   const tree = await line.ariaSnapshot();
   expect(tree, "화면 낭독기는 전체 문구").toContain(full);
-  expect(tree).not.toContain(short);
 }
 
 // 선택 없음 → 1일 3칸(1시간 30분) 선택에서 제출 바 문구 확인
 async function checkSummary(page: Page) {
-  await expectSummaryOneLine(page, "선택 없음", "아직 선택한 시간이 없어요");
+  await expectSummaryOneLine(page, "아직 선택한 시간이 없어요");
   for (const t of ["09:00", "09:30", "10:00"]) await myCell(page, slotMs(2, t)).tap();
   await expect.poll(() => selectedCount(page)).toBe(3);
-  await expectSummaryOneLine(page, "1일 · 1시간 30분", "1일 · 총 1시간 30분 선택");
+  await expectSummaryOneLine(page, "1일 · 총 1시간 30분 선택");
 }
 
 test("휴대폰: 도구 줄·제출 바 문구 한 줄 — 드래그 버튼은 손가락 아이콘 + 「드래그」, 이름은 「드래그로 선택」, 켜짐은 색·aria-pressed", async ({
@@ -463,7 +472,7 @@ async function seedEveryone(seed: Seed) {
 const everyoneCell = (page: Page, attr: "data-slot" | "data-group", ms: number) =>
   page.locator(`[aria-label="모두의 가능 시간"] button[${attr}="${ms}"]`);
 
-test("휴대폰: 모두의 시간도 같은 표시 단위 — 묶은 칸 숫자는 내내 가능한 사람, 누르면 아래 창에 내내·일부만 가능", async ({
+test("휴대폰: 모두의 시간도 같은 표시 단위 — 묶은 칸 숫자는 내내 가능한 사람, 누르면 말풍선에 내내·일부만 가능", async ({
   seed,
   app,
 }) => {
@@ -482,26 +491,21 @@ test("휴대폰: 모두의 시간도 같은 표시 단위 — 묶은 칸 숫자�
   await expect(g9).toHaveText("1");
   await expect(g9).toHaveAttribute("aria-label", /09:00–11:00 내내 가능 1명, 일부만 가능 2명$/);
 
-  // 누르면 아래에서 올라오는 창: 내내 가능 / 일부만 가능(가능한 시간)
+  // 누르면 칸 옆 말풍선(약속행): 내내 가능한 사람 다음에 일부만 가능한 사람(흐리게 + 가능한 시간)
   await g9.tap();
-  const sheet = page.getByRole("dialog");
+  const sheet = page.locator("[data-people-bubble]");
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText("09:00–11:00 · 내내 가능 1/4명");
-  await expect(sheet.getByRole("region", { name: "내내 가능" }).locator("li")).toHaveText([
+  await expect(sheet.locator("li")).toHaveText([
     a.nickname,
-  ]);
-  await expect(sheet.getByRole("region", { name: "일부만 가능" }).locator("li")).toHaveText([
     `${b.nickname}09:00–10:00`,
     `${c.nickname}10:30–11:00`,
   ]);
-  const box = (await sheet.boundingBox())!;
-  const viewport = page.viewportSize()!;
-  expect(Math.round(box.y + box.height), "화면 아래에 붙은 창").toBe(viewport.height);
 
   // 아무도 없는 칸
   await everyoneCell(page, "data-group", slotMs(2, "13:00")).tap();
   await expect(sheet).toContainText("이 시간에 가능한 사람이 없어요.");
-  await sheet.getByRole("button", { name: "닫기" }).tap();
+  await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
 
   // 모두의 시간에서 30분으로 바꾸면 내 시간도 30분, 30분 칸은 그 30분에 가능한 사람
@@ -512,12 +516,12 @@ test("휴대폰: 모두의 시간도 같은 표시 단위 — 묶은 칸 숫자�
   await expect(sheet).toContainText("09:00–09:30 · 가능 2/4명");
   await expect(sheet.locator("li")).toHaveText([a.nickname, b.nickname]);
   await page.getByRole("tab", { name: "내 시간" }).tap();
-  await expect(sheet, "내 시간 탭에서는 창이 없다").toHaveCount(0);
+  await expect(sheet, "내 시간 탭에서는 말풍선이 없다").toHaveCount(0);
   await expect(unitButton(page, "30분")).toHaveAttribute("aria-pressed", "true");
   await expectNoHScroll(page);
 });
 
-test("데스크톱: 모두의 시간 칸 상세는 그리드 아래 그대로(아래 창 없음)", async ({ seed, app }) => {
+test("데스크톱: 모두의 시간 칸을 누르면 말풍선에 명단(약속행)", async ({ seed, app }) => {
   test.skip(test.info().project.name === "webkit-mobile", "마우스 데스크톱");
   const P = await seedEveryone(seed);
   const [a, b] = P.members;
@@ -528,7 +532,9 @@ test("데스크톱: 모두의 시간 칸 상세는 그리드 아래 그대로(�
   const panel = page.locator("[data-people-detail]");
   await expect(panel).toContainText("09:00–09:30 · 가능 2/4명");
   await expect(panel.locator("li")).toHaveText([a.nickname, b.nickname]);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 아래 창(시트)이 아니라 누른 칸 옆 말풍선 하나
+  await expect(page.locator("[data-people-bubble]")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(page.getByRole("group", { name: "표시 단위" })).toHaveCount(0);
 });
 
@@ -542,8 +548,8 @@ test("데스크톱: 마우스 드래그 중 화면 아래 끝에서 자동 스�
   await expectInputScreen(page, P.hostNick);
   // 넓은 화면은 그대로: 모든 날짜, 날짜 넘기기·표시 단위·「?」 없음, 범례는 그리드 위
   await expect(page.locator("[data-day-range]")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "내 가능 시간" })).toBeVisible();
-  await expect(page.getByText("아직 선택한 시간이 없어요", { exact: true })).toBeVisible();
+  // 약속행: 「내 가능 시간」 제목·보이는 선택 요약은 없다(요약은 화면 낭독기용으로만)
+  await expect(page.locator("[data-selected-slots]")).toHaveText("아직 선택한 시간이 없어요");
   await expect(page.locator("[data-summary-short]")).toBeHidden();
   await expect(page.getByRole("group", { name: "표시 단위" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "칸 색 안내" })).toBeHidden();

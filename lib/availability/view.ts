@@ -9,32 +9,46 @@ import {
 } from "./grid";
 
 // 휴대폰 그리드 보기 (034, R-39). 브라우저에서 import하는 순수 함수다
-// - 날짜는 약속 범위의 첫날부터 4일씩 끊은 구간으로 넘긴다
+// - 날짜는 달력 한 주(일~토, 약속행 — 034는 첫날부터 4일)씩 끊은 구간으로 넘긴다.
+//   첫 주는 약속 첫날 앞 요일 수만큼(lead) 빈칸으로 시작한다. 빈칸은 약속 밖 날짜라 고를 수 없다
 // - 「내 시간」은 30분 칸 1·2·4개를 한 칸으로 묶어 보여 줄 수 있다. 저장 데이터는 30분 칸 그대로이고,
 //   묶은 칸을 누르거나 끌면 "묶은 칸 → 30분 칸 범위"로 바꿔 데스크톱과 같은 applyRect 규칙에 넘긴다
 
-export const PAGE_DAYS = 4;
+export const PAGE_DAYS = 7; // 약속행: 휴대폰도 한 주(일~토)를 한 번에 (034는 4일)
 
-export type DayPage = { start: number; count: number };
+// start·count = 이 구간에 들어가는 약속 날짜 위치, before = 그 앞 빈칸 수(첫 주만)
+export type DayPage = { start: number; count: number; before: number };
 
-export function pageCount(dayCount: number, size = PAGE_DAYS): number {
-  return Math.max(1, Math.ceil(dayCount / size));
+// 약속 첫날("YYYY-MM-DD", 한국 날짜) 앞 빈칸 수 = 그 날의 요일(일 0 ~ 토 6)
+export function weekLead(firstDate: string): number {
+  return new Date(`${firstDate}T00:00:00Z`).getUTCDay();
+}
+
+export function pageCount(dayCount: number, size = PAGE_DAYS, lead = 0): number {
+  return Math.max(1, Math.ceil((lead + dayCount) / size));
 }
 
 // page번째 구간의 날짜 위치. 범위 밖 page는 첫·마지막 구간으로 고정한다(설정 변경으로 날짜가 줄어든 경우)
-export function dayPage(dayCount: number, page: number, size = PAGE_DAYS): DayPage {
-  const last = pageCount(dayCount, size) - 1;
+export function dayPage(dayCount: number, page: number, size = PAGE_DAYS, lead = 0): DayPage {
+  const last = pageCount(dayCount, size, lead) - 1;
   const index = Math.min(Math.max(page, 0), last);
-  const start = index * size;
-  return { start, count: Math.max(0, Math.min(size, dayCount - start)) };
+  const from = index * size - lead; // 이 구간 첫 칸의 날짜 위치(빈칸이면 음수)
+  const start = Math.max(0, from);
+  const end = Math.min(dayCount, from + size);
+  return { start, count: Math.max(0, end - start), before: start - from };
 }
 
 // 처음 보여 줄 구간: 지나지 않은 칸이 있는 첫 날(오늘 또는 그 뒤)이 들어 있는 구간.
 // 모든 날이 지났으면(마감·확정 뒤) 마지막 구간
-export function initialPage(grid: Grid, serverNowMs: number, size = PAGE_DAYS): number {
+export function initialPage(
+  grid: Grid,
+  serverNowMs: number,
+  size = PAGE_DAYS,
+  lead = grid.days[0] ? weekLead(grid.days[0].date) : 0,
+): number {
   const first = grid.days.findIndex((_, d) => editableDaySlots(grid, d, serverNowMs).length > 0);
   const day = first === -1 ? grid.days.length - 1 : first;
-  return Math.max(0, Math.floor(day / size));
+  return Math.max(0, Math.floor((lead + day) / size));
 }
 
 // 묶는 30분 칸 수: 30분 = 1, 1시간 = 2, 2시간 = 4

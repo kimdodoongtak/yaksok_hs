@@ -1,5 +1,5 @@
 // 약속행 진행 단계 (yaksok_hs 「journey-stages」): 발권 → 모집 → 마감 → 확정
-// 점과 선으로 지금 단계까지 파랗게 칠한다. 화면 흐름은 바꾸지 않고 보여 주기만 한다
+// 점과 선으로 지금 단계까지 파랗게 칠하고, 지금 단계 점에는 파란 빛 띠를 두른다. 화면 흐름은 바꾸지 않고 보여 주기만 한다
 const STAGES = ["발권", "모집", "마감", "확정"] as const;
 
 export type JourneyStage = 0 | 1 | 2 | 3;
@@ -26,10 +26,15 @@ export function JourneyProgress({ stage }: { stage: JourneyStage }) {
             )}
             <span
               aria-hidden="true"
-              className={`relative size-[9px] rounded-full border ${
+              className={`relative z-10 size-[9px] rounded-full border ${
                 reached ? "border-blue bg-blue" : "border-line bg-bg"
-              }`}
-            />
+              } ${current ? "shadow-[0_0_0_4px_rgb(56_84_223/0.18),0_0_12px_2px_rgb(56_84_223/0.45)]" : ""}`}
+            >
+              {/* 지금 단계: 동그라미 둘레에 은은하게 숨 쉬는 파란 빛 */}
+              {current && (
+                <span className="absolute -inset-[7px] animate-pulse rounded-full bg-blue/20 motion-reduce:animate-none" />
+              )}
+            </span>
             {label}
           </li>
         );

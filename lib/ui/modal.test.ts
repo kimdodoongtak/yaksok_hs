@@ -26,9 +26,9 @@ describe("modalKeyAction", () => {
     expect(key("Tab", { shiftKey: true, focusIndex: -1 })).toEqual({ kind: "focus", index: 2 });
   });
 
-  it("중간 요소의 Tab은 브라우저 기본 이동에 맡긴다", () => {
-    expect(key("Tab", { focusIndex: 1 })).toEqual({ kind: "none" });
-    expect(key("Tab", { shiftKey: true, focusIndex: 1 })).toEqual({ kind: "none" });
+  it("중간 요소의 Tab도 창이 직접 다음·이전 요소로 옮긴다(사파리는 기본 Tab이 버튼을 건너뛰어 창 밖으로 빠진다)", () => {
+    expect(key("Tab", { focusIndex: 1 })).toEqual({ kind: "focus", index: 2 });
+    expect(key("Tab", { shiftKey: true, focusIndex: 1 })).toEqual({ kind: "focus", index: 0 });
   });
 
   it("요청 중이라 누를 수 있는 요소가 없으면 Tab은 창 안에 머문다", () => {

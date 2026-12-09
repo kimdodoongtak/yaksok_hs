@@ -43,7 +43,7 @@ import { useCoarsePointer } from "./media";
 // 터치 기기는 「드래그로 선택」을 켜면 손가락으로도 마우스와 같은 규칙으로 끌어서 고른다(033, R-38).
 // 켰을 때만 칸 영역의 스크롤을 막고, 날짜 머리글·시각 열·그리드 밖에서는 스크롤된다
 // 날짜 머리글: 그날 전체 선택/해제. 지난 칸은 회색이며 바꿀 수 없다
-// 034 휴대폰(R-39): 4일 구간(page)만 그리고, 30분 칸 1·2·4개를 묶은 칸(unit)으로 보여 줄 수 있다.
+// 034 휴대폰(R-39): 7일 구간(page)만 그리고, 30분 칸 1·2·4개를 묶은 칸(unit)으로 보여 줄 수 있다.
 //   드래그·누름은 화면 위치(구간 안 날짜 · 묶음 순서)로 받아 toSlotRect로 30분 칸 사각형으로 바꾼 뒤 applyRect에 넘긴다.
 //   드래그 중 손가락·마우스가 보이는 영역 위·아래 끝(48px)에 가면 페이지를 자동 스크롤한다(휴대폰·데스크톱 모두)
 
@@ -71,6 +71,7 @@ export function MyGrid({
   onUnitChange,
   onToggleDay,
   nav,
+  help,
 }: {
   grid: Grid;
   selection: ReadonlySet<number>;
@@ -82,7 +83,8 @@ export function MyGrid({
   unit?: Unit;
   onUnitChange?: (unit: Unit) => void;
   onToggleDay?: (day: number) => void; // 없으면 하루 토글을 바로 확정
-  nav?: ReactNode; // 날짜 넘기기 줄
+  nav?: ReactNode;
+  help?: ReactNode; // 도구 줄 오른쪽 「사용법」(휴대폰) // 날짜 넘기기 줄
 }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   // 드래그 상태는 이벤트마다 즉시 바뀌는 tracker가 기준이고, drag는 화면 표시용이다 (fix 002)
@@ -229,6 +231,7 @@ export function MyGrid({
         type="button"
         aria-pressed={selectMode}
         aria-label="드래그로 선택"
+        data-coachmark="mode"
         onClick={toggleSelectMode}
         className={`flex h-icon shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-field border px-2.5 text-sm ${
           selectMode ? "border-blue bg-blue font-bold text-white" : "border-line bg-paper text-sub"
@@ -255,21 +258,28 @@ export function MyGrid({
       </button>
     ));
   const hintText = selecting && hint === "showing" && (
-    <p role="status" className="mt-2 text-xs text-ink">
+    <p role="status" className={`text-xs text-ink ${page ? "" : "mt-2"}`}>
       그리드 위에서는 끌어서 고르고, 스크롤은 날짜·시각 줄이나 그리드 밖에서 해 주세요.
     </p>
   );
 
   return (
     <>
+      {page && nav}
       {page ? (
-        // 휴대폰 도구 줄: 표시 단위 + 드래그로 선택 (034). 360px에서도 한 줄(줄바꿈 없음)
-        <div className="mb-3">
+        // 휴대폰 도구 줄: [표시 단위 1개 버튼] [ⓘ 칸 색 안내] ······ [드래그로 선택(zeus 그대로)] → 구분선(약속행)
+        // 버튼 수를 줄이려고 단위는 누를 때마다 30분 → 1시간 → 2시간으로 바뀌는 버튼 하나, 안내 한 줄은 뺐다
+        <div className="mb-3 border-b border-line pb-3">
           <div className="flex items-center justify-between gap-2" data-toolbar>
-            <UnitPicker unit={unit} onChange={(next) => onUnitChange?.(next)} />
+            <div className="flex items-center gap-1.5">
+              <div data-coachmark="unit">
+                <UnitPicker unit={unit} onChange={(next) => onUnitChange?.(next)} />
+              </div>
+              {!readOnly && help}
+            </div>
             {dragButton}
           </div>
-          {hintText}
+          {hintText && <div className="mt-2.5">{hintText}</div>}
         </div>
       ) : (
         dragButton && (
@@ -279,102 +289,126 @@ export function MyGrid({
           </div>
         )
       )}
-      {nav}
-      <GridFrame
-        grid={grid}
-        selecting={selecting}
-        label="내 가능 시간"
-        today={nowMs > 0 ? seoulDateOf(new Date(nowMs)) : null}
-        page={page}
-        rows={frameRows}
-        rowClass={GROUP_ROW_CLASS[unit]}
-        renderHeader={(day, index) => {
-          const editable = !readOnly && editableDaySlots(grid, index, nowMs).length > 0;
-          if (!editable) return <DayHeaderText day={day} />;
-          return (
-            <button
-              type="button"
-              className="h-full w-full hover:bg-faint"
-              aria-label={`${day.label}(${day.weekday}) 하루 전체 선택 또는 해제`}
-              onClick={() =>
-                onToggleDay
-                  ? onToggleDay(index)
-                  : onCommit(toggleDay(selection, grid, index, nowMs))
-              }
-            >
-              <DayHeaderText day={day} />
-            </button>
-          );
-        }}
-        renderCell={(d, r) => {
-          const view = { day: d - offset, row: r };
-          const group = groups[r];
-          const day = grid.days[d];
-          const handlers = {
-            onPointerDown: (e: PointerEvent<HTMLButtonElement>) => onPointerDown(view, e),
-            onPointerEnter: () => onPointerEnter(view),
-            onClick: (e: MouseEvent<HTMLButtonElement>) => onClick(view, e),
-          };
-          if (unit === 1) {
-            const ms = cellMs(grid, { day: d, row: group.start });
-            const past = isPastSlot(ms, nowMs);
-            const on = shown.has(ms);
-            const color = past
-              ? on
-                ? "bg-sub/35"
-                : "bg-muted"
-              : on
-                ? "bg-blue"
-                : readOnly
-                  ? "bg-paper"
-                  : "bg-paper hover:bg-faint";
+      {!page && nav}
+      <div data-coachmark="grid">
+        <GridFrame
+          grid={grid}
+          selecting={selecting}
+          label="내 가능 시간"
+          today={nowMs > 0 ? seoulDateOf(new Date(nowMs)) : null}
+          page={page}
+          rows={frameRows}
+          rowClass={GROUP_ROW_CLASS[unit]}
+          renderHeader={(day, index) => {
+            const editable = !readOnly && editableDaySlots(grid, index, nowMs).length > 0;
+            if (!editable) return <DayHeaderText day={day} first={index === 0} />;
             return (
               <button
                 type="button"
-                data-slot={ms}
-                aria-pressed={on}
-                aria-disabled={past || readOnly}
-                aria-label={`${day.label}(${day.weekday}) ${slotRangeLabel(grid.rows[r].minute)} ${on ? "가능" : "불가능"}${past ? ", 지난 시간" : ""}`}
-                className={`flex h-full w-full items-center justify-center ${color} ${past || readOnly ? "cursor-default" : "cursor-pointer"}`}
-                {...handlers}
+                className="h-full w-full rounded-field hover:bg-faint"
+                aria-label={`${day.label}(${day.weekday}) 하루 전체 선택 또는 해제`}
+                onClick={() =>
+                  onToggleDay
+                    ? onToggleDay(index)
+                    : onCommit(toggleDay(selection, grid, index, nowMs))
+                }
               >
-                {on && <Check className="h-3 w-3 text-white" />}
+                <DayHeaderText day={day} first={index === 0} />
               </button>
             );
-          }
-          const state = stateOf(shown, view);
-          const past = state.kind === "past";
-          return (
-            <button
-              type="button"
-              data-group={cellMs(grid, { day: d, row: group.start })}
-              aria-pressed={state.kind === "all" ? true : state.kind === "some" ? "mixed" : false}
-              aria-disabled={past || readOnly}
-              aria-label={`${day.label}(${day.weekday}) ${groupRangeLabel(grid, group)}, ${groupStateText(state)}`}
-              className={`flex h-full w-full items-center justify-center text-xs font-medium ${GROUP_CLASS[state.kind]} ${
-                !past && !readOnly && state.kind === "none" ? "hover:bg-faint" : ""
-              } ${past || readOnly ? "cursor-default" : "cursor-pointer"}`}
-              {...handlers}
-            >
-              <GroupMark state={state} />
-            </button>
-          );
-        }}
-      />
+          }}
+          renderCell={(d, r) => {
+            const view = { day: d - offset, row: r };
+            const group = groups[r];
+            const day = grid.days[d];
+            const handlers = {
+              onPointerDown: (e: PointerEvent<HTMLButtonElement>) => onPointerDown(view, e),
+              onPointerEnter: () => onPointerEnter(view),
+              onClick: (e: MouseEvent<HTMLButtonElement>) => onClick(view, e),
+            };
+            // 약속행 칸: 칸마다 둥근 상자. 위아래로 이어 고른 칸은 사이 틈 없이 한 덩어리(위·아래 끝만 둥글게)
+            const picked = (row: number) =>
+              row >= 0 && row < grid.rows.length && shown.has(cellMs(grid, { day: d, row }));
+            const before = picked(group.start) && picked(group.start - 1);
+            const after = picked(group.end) && picked(group.end + 1);
+            const joined = JOIN_CLASS[`${before}-${after}`];
+            if (unit === 1) {
+              const ms = cellMs(grid, { day: d, row: group.start });
+              const past = isPastSlot(ms, nowMs);
+              const on = shown.has(ms);
+              const color = on
+                ? `${past ? "border-blue-soft text-blue/50" : "border-blue-line text-blue"} bg-blue-soft`
+                : past
+                  ? "border-transparent bg-muted"
+                  : readOnly
+                    ? "border-line bg-paper"
+                    : "border-line bg-paper hover:bg-blue-soft/60";
+              return (
+                <div className="h-full p-[3px]">
+                  <button
+                    type="button"
+                    data-slot={ms}
+                    aria-pressed={on}
+                    aria-disabled={past || readOnly}
+                    aria-label={`${day.label}(${day.weekday}) ${slotRangeLabel(grid.rows[r].minute)} ${on ? "가능" : "불가능"}${past ? ", 지난 시간" : ""}`}
+                    className={`flex w-full items-center justify-center rounded-[9px] border ${on ? joined : "h-full"} ${color} ${past || readOnly ? "cursor-default" : "cursor-pointer"}`}
+                    {...handlers}
+                  >
+                    {on && !before && <Check className="h-3 w-3" />}
+                  </button>
+                </div>
+              );
+            }
+            const state = stateOf(shown, view);
+            const past = state.kind === "past";
+            const linked = state.kind === "all" || state.kind === "some";
+            return (
+              <div className="h-full p-[3px]">
+                <button
+                  type="button"
+                  data-group={cellMs(grid, { day: d, row: group.start })}
+                  aria-pressed={
+                    state.kind === "all" ? true : state.kind === "some" ? "mixed" : false
+                  }
+                  aria-disabled={past || readOnly}
+                  aria-label={`${day.label}(${day.weekday}) ${groupRangeLabel(grid, group)}, ${groupStateText(state)}`}
+                  className={`relative flex w-full items-center justify-center overflow-hidden rounded-[9px] border text-xs font-bold ${linked ? joined : "h-full"} ${GROUP_CLASS[state.kind]} ${
+                    !past && !readOnly && state.kind === "none" ? "hover:bg-blue-soft/60" : ""
+                  } ${past || readOnly ? "cursor-default" : "cursor-pointer"}`}
+                  {...handlers}
+                >
+                  <span className="relative">
+                    <GroupMark state={state} before={before} />
+                  </span>
+                </button>
+              </div>
+            );
+          }}
+        />
+      </div>
     </>
   );
 }
 
-// 묶은 칸 모양 (034): 전부 = 파랑 + 체크, 일부 = 연한 파랑 + 파란 테두리 + n/m, 없음 = 빈칸, 전부 지남 = 회색 + —
-const GROUP_CLASS: Record<GroupState["kind"], string> = {
-  all: "bg-blue",
-  some: "bg-blue-soft text-ink shadow-[inset_0_0_0_2px_var(--color-blue)]",
-  none: "bg-paper",
-  past: "bg-muted text-sub",
+// 위·아래로 이어진 선택 칸(약속행): 칸 둘레 틈(3px)만큼 늘려 이웃 칸과 붙이고, 붙은 쪽 모서리·테두리를 없앤다
+const JOIN_CLASS: Record<string, string> = {
+  "false-false": "h-full",
+  "true-false": "-mt-[3px] h-[calc(100%+3px)] rounded-t-none border-t-blue-soft",
+  "false-true": "h-[calc(100%+3px)] rounded-b-none border-b-blue-soft",
+  "true-true": "-mt-[3px] h-[calc(100%+6px)] rounded-none border-y-blue-soft",
 };
 
-function GroupMark({ state }: { state: GroupState }) {
-  if (state.kind === "all") return <Check className="h-3.5 w-3.5 text-white" />;
+// 묶은 칸 모양 (034, 약속행 색): 전부 = 연한 파랑 + 체크, 일부 = 고른 자리만 연한 파랑 + n/m,
+// 없음 = 빈칸, 전부 지남 = 회색 + —
+const GROUP_CLASS: Record<GroupState["kind"], string> = {
+  all: "border-blue-line bg-blue-soft text-blue",
+  some: "border-blue bg-blue-soft text-ink shadow-[inset_0_0_0_1px_var(--color-blue)]", // 일부 선택: zeus 원래 모양(연파랑 + 진한 파랑 테두리 + n/m)
+  none: "border-line bg-paper",
+  past: "border-transparent bg-muted text-sub",
+};
+
+function GroupMark({ state, before }: { state: GroupState; before: boolean }) {
+  if (state.kind === "all") return before ? null : <Check className="h-3.5 w-3.5" />;
   if (state.kind === "some")
     return (
       <span aria-hidden="true">

@@ -40,6 +40,7 @@ const ALL = [
 ].map(([start, count]) => ({
   startAt: at(start as string),
   endAt: new Date(at(start as string).getTime() + 3600_000),
+  latestStartAt: at(start as string),
   availableParticipantCount: count,
 }));
 
@@ -91,26 +92,31 @@ describe("GET /api/v1/promises/[promiseId]/candidates (STATE-API-10)", () => {
         {
           startAt: "2026-11-11T09:00:00+09:00",
           endAt: "2026-11-11T10:00:00+09:00",
+          latestStartAt: "2026-11-11T09:00:00+09:00",
           availableParticipantCount: 3,
         },
         {
           startAt: "2026-11-12T14:00:00+09:00",
           endAt: "2026-11-12T15:00:00+09:00",
+          latestStartAt: "2026-11-12T14:00:00+09:00",
           availableParticipantCount: 3,
         },
         {
           startAt: "2026-11-10T13:00:00+09:00",
           endAt: "2026-11-10T14:00:00+09:00",
+          latestStartAt: "2026-11-10T13:00:00+09:00",
           availableParticipantCount: 2,
         },
         {
           startAt: "2026-11-10T13:30:00+09:00",
           endAt: "2026-11-10T14:30:00+09:00",
+          latestStartAt: "2026-11-10T13:30:00+09:00",
           availableParticipantCount: 2,
         },
         {
           startAt: "2026-11-10T23:00:00+09:00",
           endAt: "2026-11-11T00:00:00+09:00",
+          latestStartAt: "2026-11-10T23:00:00+09:00",
           availableParticipantCount: 2,
         },
       ],
@@ -147,6 +153,28 @@ describe("GET /api/v1/promises/[promiseId]/candidates (STATE-API-10)", () => {
       nextOffset: null,
       candidates: [],
     });
+  });
+
+  it("연속 후보(약속행): 가장 늦은 시작 latestStartAt을 함께 준다", async () => {
+    getPromiseCandidates.mockResolvedValueOnce(
+      okResult([
+        {
+          startAt: at("2026-11-11T09:00:00+09:00"),
+          endAt: at("2026-11-11T12:00:00+09:00"),
+          latestStartAt: at("2026-11-11T11:00:00+09:00"),
+          availableParticipantCount: 3,
+        },
+      ]),
+    );
+    const body = await (await call()).json();
+    expect(body.candidates).toEqual([
+      {
+        startAt: "2026-11-11T09:00:00+09:00",
+        endAt: "2026-11-11T12:00:00+09:00",
+        latestStartAt: "2026-11-11T11:00:00+09:00",
+        availableParticipantCount: 3,
+      },
+    ]);
   });
 
   it("후보 없음 → 200 total 0, 빈 배열", async () => {

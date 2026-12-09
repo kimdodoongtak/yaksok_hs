@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { AvailabilityBoard } from "@/components/availability/availability-board";
 import { useHeaderIdentity } from "@/components/common/identity";
@@ -35,7 +35,14 @@ import { ResultPanel } from "./result-panel";
 import { JourneyProgress } from "@/components/common/journey";
 import { RoomSidebarLayout } from "./room-sidebar";
 import { ScheduleCard } from "./schedule-card";
-import { SidebarSlotContext } from "./sidebar-slot";
+import {
+  ConfirmPickContext,
+  PersonViewContext,
+  SidebarSlotContext,
+  SideToggleContext,
+  useSideToggle,
+  type GridConfirmPick,
+} from "./sidebar-slot";
 
 // 참여 뒤 화면 (018). 상태 조회(STATE-API-01)를 SWR로 5초 폴링해 시간 입력·후보·결과 화면을 고른다
 // - 방장이 마감·확정하면 다른 참여자 화면도 다음 폴링에서 바뀐다
@@ -67,6 +74,9 @@ export function PromiseRoom({
   const [me, setMe] = useState(initialMe);
   // 사이드바 「내 참여 정보」의 제출 상태 자리(시간표가 채운다)
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  // 사이드바 참여자 누르기 → 시간표가 그 사람의 시간(읽기 전용)을 보여 준다(약속행)
+  const [person, setPerson] = useState<string | null>(null);
+  const personView = useMemo(() => ({ person, setPerson }), [person]);
   // 헤더의 "닉네임 · 역할"(029 G-2). 자동 승계로 /me가 바뀌면 같이 바뀐다
   useHeaderIdentity({ nickname: me.nickname, role: me.role });
   const [detail, setDetail] = useState<RoomDetail | null>(null);
@@ -75,6 +85,12 @@ export function PromiseRoom({
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [showEveryone, setShowEveryone] = useState(false);
+  // 시간표 ★ 칸에서 방장이 고른 후보 → 후보 패널이 확정 창을 연다
+  const [gridPick, setGridPick] = useState<(GridConfirmPick & { n: number }) | null>(null);
+  const pickFromGrid = useCallback(
+    (pick: GridConfirmPick) => setGridPick((prev) => ({ ...pick, n: (prev?.n ?? 0) + 1 })),
+    [],
+  );
   // 마감·확정 결과를 반영한 시각. 그보다 먼저 시작한 폴링 응답은 낡았으므로 버린다
   const lastWriteRef = useRef(0);
   // 상위가 렌더마다 새 함수를 넘겨도 하위 효과가 다시 돌지 않게 하고, 링크 재조회는 한 번만 부른다
@@ -339,44 +355,61 @@ export function PromiseRoom({
       <JourneyProgress stage={stage} />
     </div>
   );
-  const hostMenu = manager && detail && settings && (
-    <HostMenu
-      promiseId={promiseId}
-      promiseStatus={detail.promiseStatus}
-      settings={settings}
-      activeCount={list?.currentParticipantCount ?? 0}
-      onClosed={onClosed}
-      onRoomAction={onAction}
-      onManageAction={onManage}
-      onSaved={onSaved}
-    />
-  );
-  const participants = (
-    <ParticipantListPanel
-      promiseId={promiseId}
-      list={list}
-      unstable={listUnstable}
-      canRemove={manager && view.kind === "input"}
-      onRemoved={onRemoved}
-      onAction={onManage}
-    />
-  );
-  const top = (
+  // 약속행 사이드바: 약속 일정(+방장 메뉴)·명단·내 참여를 옆(좁은 화면은 ☰ 서랍)으로 모은다.
+  // 모집·마감·확정 모두 같은 틀을 쓰고 본문만 바뀐다
+  const room = (statusLabel: string, main: ReactNode) => (
     <>
       {journey}
-      {banner}
-      {hostMenu}
-      {participants}
+      <PersonViewContext.Provider value={personView}>
+        <RoomSidebarLayout
+          subtitle={`${me.nickname} · ${me.role === "host" ? "방장" : "참여자"}`}
+          side={
+            <>
+              {settings && (
+                <ScheduleCard settings={settings} statusLabel={statusLabel}>
+                  {manager && detail && (
+                    <HostMenu
+                      embedded
+                      promiseId={promiseId}
+                      promiseStatus={detail.promiseStatus}
+                      settings={settings}
+                      activeCount={list?.currentParticipantCount ?? 0}
+                      onClosed={onClosed}
+                      onRoomAction={onAction}
+                      onManageAction={onManage}
+                      onSaved={onSaved}
+                    />
+                  )}
+                </ScheduleCard>
+              )}
+              <ParticipantListPanel
+                side
+                promiseId={promiseId}
+                list={list}
+                unstable={listUnstable}
+                canRemove={manager && view.kind === "input"}
+                onRemoved={onRemoved}
+                onAction={onManage}
+              />
+              <SessionPanel
+                promiseId={promiseId}
+                resolveLeaveSituation={resolveLeaveSituation}
+                onExit={onExit}
+                onRelink={onRelink}
+                side={{
+                  nickname: me.nickname,
+                  roleLabel: me.role === "host" ? "방장" : "참여자",
+                  status: <span ref={setStatusSlot} />,
+                }}
+              />
+            </>
+          }
+        >
+          {banner}
+          <SidebarSlotContext.Provider value={statusSlot}>{main}</SidebarSlotContext.Provider>
+        </RoomSidebarLayout>
+      </PersonViewContext.Provider>
     </>
-  );
-
-  const bottom = (
-    <SessionPanel
-      promiseId={promiseId}
-      resolveLeaveSituation={resolveLeaveSituation}
-      onExit={onExit}
-      onRelink={onRelink}
-    />
   );
 
   switch (view.kind) {
@@ -390,87 +423,43 @@ export function PromiseRoom({
         </p>
       );
     case "input":
-      // 약속행 사이드바: 약속 일정(+방장 메뉴)·명단·내 참여를 옆(좁은 화면은 포스트잇 서랍)으로 모은다
-      return (
-        <>
-          {journey}
-          <RoomSidebarLayout
-            subtitle={`${me.nickname} · ${me.role === "host" ? "방장" : "참여자"}`}
-            side={
-              <>
-                {settings && (
-                  <ScheduleCard settings={settings} statusLabel="조율 중">
-                    {manager && detail && (
-                      <HostMenu
-                        embedded
-                        promiseId={promiseId}
-                        promiseStatus={detail.promiseStatus}
-                        settings={settings}
-                        activeCount={list?.currentParticipantCount ?? 0}
-                        onClosed={onClosed}
-                        onRoomAction={onAction}
-                        onManageAction={onManage}
-                        onSaved={onSaved}
-                      />
-                    )}
-                  </ScheduleCard>
-                )}
-                <ParticipantListPanel
-                  side
-                  promiseId={promiseId}
-                  list={list}
-                  unstable={listUnstable}
-                  canRemove={manager}
-                  onRemoved={onRemoved}
-                  onAction={onManage}
-                />
-                <SessionPanel
-                  promiseId={promiseId}
-                  resolveLeaveSituation={resolveLeaveSituation}
-                  onExit={onExit}
-                  onRelink={onRelink}
-                  side={{
-                    nickname: me.nickname,
-                    roleLabel: me.role === "host" ? "방장" : "참여자",
-                    status: <span ref={setStatusSlot} />,
-                  }}
-                />
-              </>
-            }
-          >
-            {banner}
-            <SidebarSlotContext.Provider value={statusSlot}>
-              <AvailabilityBoard promiseId={promiseId} me={me} onRelink={onRelink} />
-            </SidebarSlotContext.Provider>
-          </RoomSidebarLayout>
-        </>
+      return room(
+        "조율 중",
+        <AvailabilityBoard promiseId={promiseId} me={me} onRelink={onRelink} />,
       );
     case "candidates":
-      // @container: 방장 메뉴·명단·내 참여는 화면이 아니라 놓인 칸 폭으로 배치를 정한다(사이드바와 같은 부품)
-      return (
-        <div className="@container">
-          {top}
-          <CandidatesPanel
-            promiseId={promiseId}
-            canConfirm={view.canConfirm}
-            onConfirmed={refetchStatus}
-            onAction={onAction}
-          />
-          <Everyone
-            open={showEveryone}
-            onToggle={() => setShowEveryone((v) => !v)}
+      // 마감 뒤(약속행): 시간표가 먼저, 후보 목록은 옆 탭. 방장은 ★ 칸 말풍선에서 바로 확정
+      return room(
+        "마감",
+        <ConfirmPickContext.Provider value={view.canConfirm ? pickFromGrid : null}>
+          <AvailabilityBoard
             promiseId={promiseId}
             me={me}
             onRelink={onRelink}
+            extraTab={{
+              label: "후보 목록",
+              hint: view.canConfirm
+                ? "★ 추천 후보 5개 · 누르면 바로 확정할 수 있어요"
+                : "★ 추천 후보 5개 · 방장이 확정할 때까지 기다려 주세요",
+              panel: (
+                <CandidatesPanel
+                  promiseId={promiseId}
+                  canConfirm={view.canConfirm}
+                  onConfirmed={refetchStatus}
+                  onAction={onAction}
+                  request={gridPick}
+                />
+              ),
+            }}
           />
-          {bottom}
-        </div>
+        </ConfirmPickContext.Provider>,
       );
     case "result":
-      // @container: 방장 메뉴·명단·내 참여는 화면이 아니라 놓인 칸 폭으로 배치를 정한다(사이드바와 같은 부품)
-      return (
-        <div className="@container">
-          {top}
+      return room(
+        "확정",
+        <>
+          {/* 휴대폰 ☰(약속 정보 서랍): 결과 화면은 시간표가 접혀 있어 탭 줄 대신 여기 둔다 */}
+          <SideToggleRow />
           <ResultPanel
             confirmation={view.confirmation}
             showHostWarning={view.showHostWarning}
@@ -483,10 +472,14 @@ export function PromiseRoom({
             me={me}
             onRelink={onRelink}
           />
-          {bottom}
-        </div>
+        </>,
       );
   }
+}
+
+function SideToggleRow() {
+  const toggle = useSideToggle();
+  return toggle ? <div className="mb-3">{toggle}</div> : null;
 }
 
 // closed·confirmed에서 기존 그리드를 읽기 전용으로 본다. 보드가 TIME-API-02의 closed·confirmed를 보고 입력을 막는다
@@ -512,7 +505,10 @@ function Everyone({
       </div>
       {open && (
         <div className="mt-4">
-          <AvailabilityBoard promiseId={promiseId} me={me} onRelink={onRelink} initialTab="all" />
+          {/* ☰는 결과 화면 위(SideToggleRow)에 이미 있어 시간표 탭 줄에는 두지 않는다 */}
+          <SideToggleContext.Provider value={null}>
+            <AvailabilityBoard promiseId={promiseId} me={me} onRelink={onRelink} initialTab="all" />
+          </SideToggleContext.Provider>
         </div>
       )}
     </div>

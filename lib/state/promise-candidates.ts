@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { isDeadlinePassed } from "@/lib/member/me-permissions";
 import type { PromiseSession } from "@/lib/member/session-auth";
-import { computeCandidates, type Candidate } from "./candidates";
+import { computeCandidateSpans, type CandidateSpan } from "./candidates";
 
 // session: 응답 시점의 요청자 세션 expires_at(행이 없으면 null)과 판정 시각. 쿠키 Max-Age 계산용
 type SessionState = { session: { expiresAt: Date | null; now: Date } };
@@ -12,7 +12,7 @@ export type PromiseCandidatesResult =
   | ({ kind: "unauthenticated" } & SessionState)
   // promiseStatus: effectiveStatus (draft는 10분이 지났어도 draft)
   | ({ kind: "invalid_state"; promiseStatus: string } & SessionState)
-  | ({ kind: "ok"; calculatedAt: Date; candidates: Candidate[] } & SessionState);
+  | ({ kind: "ok"; calculatedAt: Date; candidates: CandidateSpan[] } & SessionState);
 
 type PromiseRow = {
   status: string;
@@ -95,7 +95,8 @@ export async function getPromiseCandidates(auth: PromiseSession): Promise<Promis
         },
       });
 
-      const candidates = computeCandidates({
+      // 약속행: 같은 사람들이 이어서 가능한 시작점들은 후보 하나로 묶는다(computeCandidateSpans)
+      const candidates = computeCandidateSpans({
         settings: {
           dateRangeStart: promise.date_range_start,
           dateRangeEnd: promise.date_range_end,

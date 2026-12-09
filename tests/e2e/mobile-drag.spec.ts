@@ -8,7 +8,7 @@
 import { devices, type Page } from "@playwright/test";
 import { test, expect } from "./support/fixtures";
 import { seoulDate, slotMs } from "./support/api";
-import { expectInputScreen, myCell, pressedCells } from "./support/ui";
+import { expectInputScreen, myCell, pressedCells, selectedCount, showDay } from "./support/ui";
 
 const MODE = "드래그로 선택";
 const HINT = "그리드 위에서는 끌어서 고르고, 스크롤은 날짜·시각 줄이나 그리드 밖에서 해 주세요.";
@@ -21,8 +21,20 @@ const SETTINGS = {
 
 const modeButton = (page: Page) => page.getByRole("button", { name: MODE });
 // 칸을 감싼 틀(touch-action을 다는 곳)과 날짜 머리글 틀의 계산된 touch-action
+// 칸을 감싼 상자들(약속행은 칸 둘레 여백 상자가 한 겹 더 있다) 중 스크롤을 막는 설정이 있으면 그 값.
+// touch-action은 조상 쪽 설정까지 함께 적용되므로 칸 열(그리드 안) 어느 조상이든 막으면 막힌다
 const touchAction = (page: Page, ms: number) =>
-  myCell(page, ms).evaluate((el) => getComputedStyle(el.parentElement!).touchAction);
+  myCell(page, ms).evaluate((el) => {
+    for (
+      let n = el.parentElement;
+      n && !n.matches('[aria-label="내 가능 시간"]');
+      n = n.parentElement
+    ) {
+      const value = getComputedStyle(n).touchAction;
+      if (value !== "auto") return value;
+    }
+    return "auto";
+  });
 const headerTouchAction = (page: Page) =>
   page
     .getByRole("button", { name: /하루 전체 선택 또는 해제$/ })
@@ -128,10 +140,12 @@ test("휴대폰: 켜면 끌어서 사각형으로 여러 칸, 꺼져 있으면 �
   await expect.poll(() => pressedCells(page), { message: "고른 칸부터 끌면 해제" }).toBe(4);
 
   // 켠 상태 탭은 한 칸만 바뀐다(놓기 확정 + click이 두 번 바꾸지 않음) — 실제 터치
+  await showDay(page, seoulDate(4)); // 휴대폰은 한 주씩 넘긴다
   await myCell(page, slotMs(4, "20:00")).tap();
-  await expect.poll(() => pressedCells(page), { message: "켠 상태 탭 한 칸" }).toBe(5);
+  // 다른 주로 넘겨 앞서 고른 칸이 안 보일 수 있으니 전체 선택 수(제출 바)로 센다
+  await expect.poll(() => selectedCount(page), { message: "켠 상태 탭 한 칸" }).toBe(5);
   await page.waitForTimeout(300);
-  expect(await pressedCells(page)).toBe(5);
+  expect(await selectedCount(page)).toBe(5);
 });
 
 test("데스크톱(마우스)에는 「드래그로 선택」 버튼이 없다", async ({ seed, app }) => {

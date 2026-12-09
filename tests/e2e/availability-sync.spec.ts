@@ -16,6 +16,7 @@ import {
   selectedCount,
   sideOf,
   text,
+  showDay,
 } from "./support/ui";
 import type { Request } from "@playwright/test";
 
@@ -43,6 +44,7 @@ test("첫 조회·로컬 입력 유지·다른 기기 변경 안내·409 충돌�
   });
 
   await test.step("로컬 입력: 폴링 한 주기 뒤에도 유지, 새로고침 뒤 복원", async () => {
+    await showDay(page, seoulDate(4)); // 휴대폰은 한 주씩 넘긴다
     await dayToggle(page, seoulDate(4)).click();
     await expect.poll(() => selectedCount(page)).toBe(18);
     await expect(text(page, "입력 중 · 제출 전")).toBeVisible();
@@ -78,6 +80,7 @@ test("첫 조회·로컬 입력 유지·다른 기기 변경 안내·409 충돌�
   });
 
   await test.step("409 충돌: 폴링 전에 이 기기가 제출 → 서버 값으로 다시 그림", async () => {
+    await showDay(page, seoulDate(4)); // 휴대폰은 한 주씩 넘긴다
     await dayToggle(page, seoulDate(4)).click();
     await expect.poll(() => selectedCount(page)).toBe(19);
     let hold = true;
@@ -98,6 +101,7 @@ test("첫 조회·로컬 입력 유지·다른 기기 변경 안내·409 충돌�
     await page.getByRole("button", { name: "다시 제출" }).click();
     expect((await put).status()).toBe(409);
     await expect(text(page, NOTICE_CONFLICT)).toBeVisible();
+    await showDay(page, seoulDate(2)); // 휴대폰: 서버 값(둘째 날)이 든 주로 돌아간다
     expect(await pressedCells(page)).toBe(2);
     await expect(text(page, "제출됨")).toBeVisible();
     hold = false;
@@ -115,6 +119,7 @@ test("첫 조회·로컬 입력 유지·다른 기기 변경 안내·409 충돌�
   });
 
   await test.step("정상 제출", async () => {
+    await showDay(page, seoulDate(4)); // 휴대폰은 한 주씩 넘긴다
     await dayToggle(page, seoulDate(4)).click();
     await expect.poll(() => selectedCount(page)).toBe(20);
     await page.getByRole("button", { name: "다시 제출" }).click();
@@ -191,7 +196,7 @@ test("재조율 뒤 시간 입력 화면이 진행 중인 요청에 합류해 �
     await expect(text(page, CANDIDATES_TITLE)).toBeVisible({ timeout: 15_000 });
     const toggle = page.getByRole("button", { name: "모두의 시간 보기" });
     if (await toggle.isVisible()) await toggle.click();
-    await expect(text(page, "모두의 가능 시간")).toBeVisible();
+    await expect(page.getByRole("group", { name: "모두의 가능 시간" })).toBeVisible();
     Object.assign(hold, { armed: true, held: false, release: null, req: null });
     await expect.poll(() => hold.held, { timeout: 15_000 }).toBe(true);
     await call("POST", `${PROMISE_PATH}/reopen`, {

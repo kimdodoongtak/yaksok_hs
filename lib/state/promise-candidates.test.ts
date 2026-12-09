@@ -217,11 +217,13 @@ describe("getPromiseCandidates (STATE-API-10)", () => {
           {
             startAt: at("2026-11-11T09:00:00+09:00"),
             endAt: at("2026-11-11T10:00:00+09:00"),
+            latestStartAt: at("2026-11-11T09:00:00+09:00"), // 이어지는 시작점이 없어 시작 하나
             availableParticipantCount: 3,
           },
           {
             startAt: at("2026-11-10T10:30:00+09:00"),
             endAt: at("2026-11-10T11:30:00+09:00"),
+            latestStartAt: at("2026-11-10T10:30:00+09:00"), // 이어지는 시작점이 없어 시작 하나
             availableParticipantCount: 2,
           },
         ],

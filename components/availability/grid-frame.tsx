@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { addDays } from "@/lib/create-promise/date-range";
 import type { Grid, GridDay } from "@/lib/availability/grid";
 import { PAGE_DAYS, type DayPage } from "@/lib/availability/view";
 
@@ -6,8 +7,8 @@ import { PAGE_DAYS, type DayPage } from "@/lib/availability/view";
 // 터치 동작(touch-action)은 기본값 그대로 두어 페이지·그리드 스크롤을 막지 않는다. 휴대폰 선택 모드(selecting, 033)일 때만
 // 칸 영역을 touch-action: none으로 바꿔 손가락으로 끌어 고르게 한다 — 날짜 머리글·시각 열은 그대로 스크롤된다
 // 029: 행 30px, 시각 열 60px, 날짜 머리 64px(오늘 연한 파랑). 열 폭은 두 그리드를 나란히 두는 넓은 화면(lg)에서 52px
-// 034 휴대폰(page가 있을 때): 4일 구간만 그리고 4일이 그리드 폭에 딱 맞게(가로 스크롤 없음), 시각 열 48px, 날짜 머리 두 줄.
-//   마지막 구간이 4일보다 짧으면 빈 열로 채워 칸 폭을 구간마다 같게 한다(약속이 4일 이하면 그 날 수로 채운다).
+// 034 휴대폰(page가 있을 때): 7일 구간만 그리고 7일이 그리드 폭에 딱 맞게(가로 스크롤 없음), 시각 열 48px, 날짜 머리 두 줄.
+//   마지막 구간이 7일보다 짧으면 빈 열로 채워 칸 폭을 구간마다 같게 한다(약속이 7일 이하면 그 날 수로 채운다).
 //   rows로 묶은 칸(1시간·2시간) 행을 받는다
 
 // 행 하나: 왼쪽 시각 글자(null이면 없음), 위쪽 진한 선(정시·묶음 시작)
@@ -37,8 +38,15 @@ export function GridFrame({
   const fit = page !== undefined;
   const start = page?.start ?? 0;
   const days = grid.days.slice(start, start + (page?.count ?? grid.days.length));
-  const columns = fit ? (grid.days.length <= PAGE_DAYS ? days.length : PAGE_DAYS) : days.length;
-  const fillers = Array.from({ length: columns - days.length }, (_, i) => i);
+  const columns = fit ? PAGE_DAYS : days.length;
+  // 약속 밖 날짜 칸: 첫 주 앞(before)과 마지막 주 뒤. 날짜는 이웃한 약속 날짜에서 센다
+  const before = page?.before ?? 0;
+  const outside = (offset: number) => (days.length > 0 ? addDays(days[0].date, offset) : "");
+  const fillers = Array.from({ length: Math.max(0, columns - days.length) }, (_, i) =>
+    i < before ? outside(i - before) : outside(days.length + i - before),
+  );
+  const lead = fillers.slice(0, before);
+  const tail = fillers.slice(before);
   const frameRows =
     rows ??
     grid.rows.map((row) => ({
@@ -53,51 +61,51 @@ export function GridFrame({
       aria-label={label}
       data-selecting={selecting || undefined}
       data-fit={fit || undefined}
-      className={`group w-full rounded-field border select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] ${
+      className={`group w-full rounded-field select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] ${
         fit ? "overflow-hidden" : "overflow-x-auto overscroll-x-contain"
-      } ${selecting ? "border-blue ring-2 ring-blue/30" : "border-line"}`}
+      } ${selecting ? "ring-2 ring-blue/30" : ""}`}
     >
       <div
         className={`grid ${fit ? "w-full" : "min-w-max [--day-col:7.5rem] lg:[--day-col:3.25rem]"}`}
         style={{
           gridTemplateColumns: fit
-            ? `3rem repeat(${columns}, minmax(0, 1fr))`
+            ? `2.25rem repeat(${columns}, minmax(0, 1fr))`
             : `3.75rem repeat(${columns}, minmax(var(--day-col), 1fr))`,
         }}
       >
-        <div className="sticky left-0 z-20 border-b border-r border-line bg-paper" />
+        <div className="sticky left-0 z-20 bg-paper" />
+        {lead.map((date) => (
+          <OutsideHeader key={date} date={date} />
+        ))}
         {days.map((day, i) => (
           <div
             key={day.date}
-            className={`flex ${fit ? "h-12" : "h-16"} items-stretch border-b border-line ${day.date === today ? "bg-blue-soft" : "bg-paper"}`}
+            data-today={day.date === today || undefined}
+            className="group/day flex h-15 items-stretch bg-paper pb-1"
           >
             {renderHeader(day, start + i)}
           </div>
         ))}
-        {fillers.map((i) => (
-          <div key={`filler-${i}`} aria-hidden="true" className="border-b border-line bg-faint" />
+        {tail.map((date) => (
+          <OutsideHeader key={date} date={date} />
         ))}
         {frameRows.map((row, r) => (
           <Fragment key={row.key}>
             <div
-              className={`sticky left-0 z-10 flex ${rowClass} items-start justify-end border-r border-line bg-paper pr-2 text-xs leading-none text-sub ${
-                row.line && r > 0 ? "border-t border-t-line" : ""
-              }`}
+              className={`sticky left-0 z-10 flex ${rowClass} items-start justify-start bg-paper pt-1 text-xs leading-none text-sub tabular-nums`}
             >
-              {row.label && (
-                <span className={r === 0 ? "mt-0.5" : "-mt-[5px] bg-paper"}>{row.label}</span>
-              )}
+              {row.label && <span>{row.label}</span>}
             </div>
+            {lead.map((date) => (
+              <OutsideCell key={date} rowClass={rowClass} />
+            ))}
             {days.map((day, i) => (
-              <div
-                key={day.date}
-                className={`${rowClass} border-r border-line/60 ${row.line && r > 0 ? "border-t border-t-line" : "border-t border-t-line/40"} ${r === 0 ? "border-t-0" : ""} ${selecting ? "touch-none" : ""}`}
-              >
+              <div key={day.date} className={`${rowClass} ${selecting ? "touch-none" : ""}`}>
                 {renderCell(start + i, r)}
               </div>
             ))}
-            {fillers.map((i) => (
-              <div key={`filler-${i}`} aria-hidden="true" className={`${rowClass} bg-faint`} />
+            {tail.map((date) => (
+              <OutsideCell key={date} rowClass={rowClass} />
             ))}
           </Fragment>
         ))}
@@ -106,12 +114,47 @@ export function GridFrame({
   );
 }
 
-// 넓은 열(좁은 화면)은 "11/12 목" 한 줄, 좁은 열(넓은 화면·휴대폰 4일 구간)은 두 줄
-export function DayHeaderText({ day }: { day: GridDay }) {
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+// 약속 밖 날짜(휴대폰 주 보기의 앞·뒤 빈칸): 날짜만 흐리게. 화면 낭독기에는 숨긴다
+function OutsideHeader({ date }: { date: string }) {
   return (
-    <span className="flex h-full w-full flex-row items-center justify-center gap-1 leading-tight group-data-fit:flex-col group-data-fit:gap-0 lg:flex-col lg:gap-0">
-      <span className="text-sm font-medium text-text">{day.label}</span>
-      <span className="text-sm text-sub group-data-fit:text-xs lg:text-xs">{day.weekday}</span>
+    <div
+      aria-hidden="true"
+      className="flex h-15 flex-col items-center justify-center gap-0.5 bg-paper pb-1 leading-none"
+    >
+      <span className="text-[13px] text-sub">
+        {WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}
+      </span>
+      <span className="flex size-8 items-center justify-center text-lg font-medium text-text tabular-nums">
+        {Number(date.slice(8, 10))}
+      </span>
+    </div>
+  );
+}
+
+function OutsideCell({ rowClass }: { rowClass: string }) {
+  return (
+    <div aria-hidden="true" className={`${rowClass} p-[3px]`}>
+      <div className="h-full rounded-[9px] bg-muted/70" />
+    </div>
+  );
+}
+
+// 약속행 날짜 머리글: 위에 작은 요일, 아래 큰 날짜 숫자. 오늘은 연한 파랑 동그라미.
+// 휴대폰은 날짜 넘기기 줄, 넓은 화면은 달이 바뀌는 열(1일)과 첫 열에만 「12월」을 붙인다
+export function DayHeaderText({ day, first = false }: { day: GridDay; first?: boolean }) {
+  const date = Number(day.date.slice(8, 10));
+  const month = first || date === 1 ? `${Number(day.date.slice(5, 7))}월 ` : "";
+  return (
+    <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 leading-none">
+      <span className="text-[13px] text-sub group-data-today/day:text-blue">
+        <span className="group-data-fit:hidden">{month}</span>
+        {day.weekday}
+      </span>
+      <span className="flex size-8 items-center justify-center rounded-full text-lg font-medium text-text tabular-nums group-data-today/day:bg-blue-soft group-data-today/day:font-bold group-data-today/day:text-blue">
+        {date}
+      </span>
     </span>
   );
 }

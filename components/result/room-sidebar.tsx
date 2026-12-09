@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FOCUS_RING } from "@/components/common/ui";
+import { lockBodyScroll } from "@/lib/ui/scroll-lock";
 import { useNarrow } from "@/components/availability/media";
+import { SideCloseContext, SideToggleContext } from "./sidebar-slot";
 
 // 시간 입력 화면 배치 (약속행 사이드바, context/hs-skin-plan.md 8단계)
 // - 넓은 화면(lg 64rem 이상): 왼쪽 사이드바 + 오른쪽 시간표
-// - 좁은 화면: 사이드바는 왼쪽 밖에 숨겨 두고, 화면 왼쪽 끝에 살짝 튀어나온 포스트잇 「약속 정보」를 누르면 밀려 나온다
+// - 좁은 화면: 사이드바는 왼쪽 밖에 숨겨 두고, 시간표 탭 줄 왼쪽의 ☰ 버튼(이름 「약속 정보」)을 누르면 밀려 나온다
 // 사이드바 안 내용(방장 메뉴·명단·내 참여)은 한 번만 그린다 — 화면 폭이 바뀌어도 입력 중인 상태가 유지된다
 export function RoomSidebarLayout({
   side,
@@ -31,53 +33,53 @@ export function RoomSidebarLayout({
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      // 서랍 위에 확인 창이 떠 있으면 Esc는 그 창만 닫는다(맨 위 한 겹만)
+      // 서랍 위에 확인 창이 떠 있으면 Esc는 그 창만 닫는다(맨 위 한 겹만). 창이 Esc를 받아 먼저 닫히면
+      // (실제 키 입력은 리스너 사이에 화면이 갱신돼) 창이 이미 사라졌으므로 처리됐다는 표시로 거른다
+      if (e.defaultPrevented) return;
       if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
       setOpen(false);
       tabRef.current?.focus();
     };
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockBodyScroll(); // 여러 겹(확인 창 등)과 함께 써도 다 닫히면 풀린다
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
+      unlock();
     };
   }, [drawer, open]);
 
-  // 닫기: 키보드(Esc)만 포스트잇으로 포커스를 돌려준다. 손가락·마우스로 닫으면 테두리가 남지 않게 돌려주지 않는다
+  // 닫기: 키보드(Esc)만 ☰ 버튼으로 포커스를 돌려준다. 손가락·마우스로 닫으면 테두리가 남지 않게 돌려주지 않는다
   function close() {
     setOpen(false);
   }
 
+  // 서랍 여는 버튼: 글자 없이 둥근 네모 + ☰ 아이콘. 이름(「약속 정보」)은 화면 낭독기용
+  const toggle = drawer ? (
+    <button
+      ref={tabRef}
+      type="button"
+      aria-label="약속 정보"
+      aria-expanded={open}
+      aria-controls="room-side"
+      onClick={() => setOpen(true)}
+      className={`flex size-10 shrink-0 items-center justify-center rounded-xl bg-paper text-sub shadow-[0_1px_6px_rgb(31_43_67/0.08)] hover:text-ink ${FOCUS_RING}`}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        className="size-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      >
+        <path d="M4 6h12M4 10h12M4 14h8" />
+      </svg>
+    </button>
+  ) : null;
+
   return (
     <div className="mx-auto max-w-page lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-6">
-      {drawer && (
-        <button
-          ref={tabRef}
-          type="button"
-          aria-expanded={open}
-          aria-controls="room-side"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-28 left-0 z-30 flex flex-col items-center gap-1 rounded-r-lg border border-l-0 border-line bg-paper py-2.5 pr-1 pl-0.5 text-sub shadow-[1px_2px_8px_rgb(31_43_67/0.08)] outline-none hover:text-ink focus-visible:text-ink focus-visible:ring-2 focus-visible:ring-blue/40"
-        >
-          <span className="text-[10px] font-bold tracking-[0.1em] whitespace-nowrap [writing-mode:vertical-rl]">
-            약속 정보
-          </span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 12 12"
-            className="size-2.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
-          </svg>
-        </button>
-      )}
       {drawer && open && (
         <div aria-hidden="true" className="fixed inset-0 z-40 bg-scrim" onClick={close} />
       )}
@@ -121,10 +123,14 @@ export function RoomSidebarLayout({
             </button>
           </div>
         )}
-        <div className="flex flex-col gap-4">{side}</div>
+        <SideCloseContext.Provider value={close}>
+          <div className="flex flex-col gap-4">{side}</div>
+        </SideCloseContext.Provider>
       </aside>
 
-      <div className="min-w-0">{children}</div>
+      <div className="min-w-0">
+        <SideToggleContext.Provider value={toggle}>{children}</SideToggleContext.Provider>
+      </div>
     </div>
   );
 }

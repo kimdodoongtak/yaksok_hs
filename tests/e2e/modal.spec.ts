@@ -8,6 +8,7 @@ import {
   expectNoHScroll,
   identityOf,
   isMobile,
+  closeSide,
   openSide,
   text,
 } from "./support/ui";
@@ -131,6 +132,7 @@ test("참여자 화면 나가기 창(좁은 화면 여백)과 빈 제출 확인 
   await expectNoHScroll(page);
   await page.keyboard.press("Escape");
   await expect(dialogOf(page)).toHaveCount(0);
+  await closeSide(page); // Esc는 맨 위 창만 닫는다 — 서랍은 따로 닫는다
 
   const submit = page.getByRole("button", { name: "가능 시간 제출" });
   await openByKeyboard(page, submit);

@@ -15,11 +15,19 @@ import {
 import { formatDateRange, formatDuration } from "@/lib/create-promise/format";
 import { classifySubmitFailure, NOTICES } from "@/lib/availability/failure";
 import { createIntake } from "@/lib/availability/intake";
-import { formatSelectionShort, formatSelectionSummary } from "@/lib/availability/summary";
+import { formatSelectionSummary } from "@/lib/availability/summary";
 import { seoulDateOf } from "@/lib/time/seoul";
 import { decidePoll } from "@/lib/availability/poll";
 import { editableDaySlots, toggleDay } from "@/lib/availability/grid";
-import { dayPage, initialPage, parseUnit, restoreDay, type Unit } from "@/lib/availability/view";
+import {
+  dayPage,
+  initialPage,
+  PAGE_DAYS,
+  parseUnit,
+  restoreDay,
+  weekLead,
+  type Unit,
+} from "@/lib/availability/view";
 import {
   clipDraftToRange,
   decideDraft,
@@ -44,8 +52,9 @@ import { EveryoneGrid } from "./everyone-grid";
 import { useNarrow } from "./media";
 import { Check, MyGrid } from "./my-grid";
 import { UnitPicker } from "./unit-picker";
+import { Coachmarks, type CoachStep } from "./coachmarks";
 import { createPortal } from "react-dom";
-import { useSidebarSlot } from "@/components/result/sidebar-slot";
+import { usePersonView, useSideToggle, useSidebarSlot } from "@/components/result/sidebar-slot";
 import {
   toSnapshot,
   withMe,
@@ -88,11 +97,14 @@ export function AvailabilityBoard({
   me: myInfo,
   onRelink,
   initialTab = "mine",
+  extraTab,
 }: {
   promiseId: string;
   me: MyParticipation;
   onRelink: () => void;
   initialTab?: "mine" | "all"; // 탭의 첫 선택(약속행: 모든 화면 폭에서 탭 하나씩). 마감 뒤 "모두의 시간 보기"는 all
+  // 마감 뒤(약속행): 탭을 「시간표 | 후보」로 바꾼다. panel은 늘 그려 두고(확정 창을 품는다) 탭이 고를 때만 보인다
+  extraTab?: { label: string; hint?: ReactNode; panel: ReactNode };
 }) {
   const path = `/api/v1/promises/${encodeURIComponent(promiseId)}/availability`;
   const storageKey = draftStorageKey(promiseId, myInfo.participantId);
@@ -105,9 +117,26 @@ export function AvailabilityBoard({
     return parsed;
   });
   const [nowMs, setNowMs] = useState(0);
-  const [tab, setTab] = useState<"mine" | "all">(initialTab);
+  const [tab, setTab] = useState<"mine" | "all" | "extra">(extraTab ? "all" : initialTab);
   const slot = useSidebarSlot(); // 시간 입력 화면 사이드바의 약속 요약 자리
+  const sideToggle = useSideToggle(); // 휴대폰: 탭 줄 왼쪽 ☰(약속 정보 서랍)
+  // 사이드바에서 고른 참여자(약속행): 나면 「내 시간」, 다른 사람이면 그 사람 시간(읽기 전용)
+  const personView = usePersonView();
+  const picked = personView?.person ?? null;
+  const view: "mine" | "all" | "person" | "extra" =
+    picked === null ? tab : picked === myInfo.participantId ? "mine" : "person";
+  const pickTab = (next: "mine" | "all" | "extra") => {
+    setTab(next);
+    personView?.setPerson(null);
+  };
   const [notice, setNotice] = useState<BoardNotice | null>(null);
+  // 제출 성공처럼 확인만 하면 되는 알림: 잠깐 떴다가 저절로 사라진다(닫기 버튼 없음)
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -117,7 +146,7 @@ export function AvailabilityBoard({
   const [pageChoice, setPageChoice] = useState<number | null>(null);
   const [dayUndo, setDayUndo] = useState<DayUndo | null>(null);
   const [undoHeld, setUndoHeld] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [guide, setGuide] = useState(false); // 사용법 안내(약속행 코치마크)
   const undoSeq = useRef(0);
 
   // SWR 콜백·이벤트 처리기에서 최신 값을 읽기 위한 참조. 렌더 중에는 읽지 않는다
@@ -321,11 +350,11 @@ export function AvailabilityBoard({
         slots: parseSlotList(result.data.slots),
       });
       setDraft(null);
-      setNotice(
-        result.data.droppedSlotCount > 0
-          ? { tone: "attention", text: NOTICES.dropped }
-          : { tone: "info", text: NOTICES.submitted },
-      );
+      // 제출하면 하루 선택 「되돌리기」는 끝낸다. 남아 있으면 같은 자리의 제출 알림(2.5초)이 가려져 안 보인다
+      setDayUndo(null);
+      // 빠진 칸이 있으면 꼭 읽어야 해서 닫을 때까지 남기고, 그냥 성공은 잠깐 뜨는 알림으로
+      if (result.data.droppedSlotCount > 0) setNotice({ tone: "attention", text: NOTICES.dropped });
+      else setToast({ id: Date.now(), text: NOTICES.submitted });
       return;
     }
 
@@ -360,7 +389,12 @@ export function AvailabilityBoard({
 
   const { settings, grid } = snapshot;
   const pageIndex = pageChoice ?? initialPage(grid, nowMs);
-  const page = narrow ? dayPage(grid.days.length, pageIndex) : undefined;
+  const lead = grid.days[0] ? weekLead(grid.days[0].date) : 0;
+  const personName =
+    view === "person"
+      ? snapshot.participants.find((p) => p.participantId === picked)?.nickname
+      : undefined;
+  const page = narrow ? dayPage(grid.days.length, pageIndex, PAGE_DAYS, lead) : undefined;
   const nav = page && <DayNav grid={grid} page={pageIndex} onChange={setPageChoice} />;
 
   // 휴대폰 날짜 머리글: 하루 토글 + 되돌리기 알림
@@ -455,21 +489,22 @@ export function AvailabilityBoard({
       {slot ? (
         <>
           {/* 사이드바로 보내지 않는 것: 제목과 마감까지 남은 시간 */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h1 className="text-xl leading-snug font-extrabold sm:text-2xl">
-              가능한 시간을 골라 주세요
-            </h1>
-            {snapshot.status === "collecting" && (
-              <Countdown snapshot={snapshot} onReached={revalidate} prefix="마감까지 " />
-            )}
-          </div>
+          {/* 약속행: 휴대폰은 제목을 화면 낭독기에만 두고(탭이 바로 화면 머리), 마감까지는 탭 줄 오른쪽 */}
+          {/* 마감·확정 뒤에는 위 패널(후보·결과)이 화면 제목이라 시간표 제목은 낭독기용으로만 둔다 */}
+          {readOnly ? (
+            <h2 className="sr-only">모두의 가능한 시간</h2>
+          ) : (
+            <div className="sr-only lg:not-sr-only lg:mb-4 lg:flex lg:items-center lg:justify-between lg:gap-3">
+              <h1 className="text-2xl leading-snug font-extrabold">가능한 시간을 골라 주세요</h1>
+            </div>
+          )}
           {createPortal(SUBMISSION_LABELS[state], slot)}
         </>
       ) : (
         summary
       )}
 
-      <div aria-live="polite" className="mt-4 space-y-2 empty:hidden">
+      <div aria-live="polite" className="mb-4 space-y-2 empty:hidden">
         {notice && (
           <Notice tone={notice.tone} onClose={() => setNotice(null)}>
             {notice.text}
@@ -480,46 +515,68 @@ export function AvailabilityBoard({
         )}
       </div>
 
-      <div role="tablist" className="mt-4 grid grid-cols-2 gap-2 lg:max-w-sm">
-        {(
-          [
-            ["mine", "내 시간"],
-            ["all", "모두의 시간"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`h-icon rounded-field text-sm ${
-              tab === key
-                ? "bg-blue-soft font-bold text-ink"
-                : "border border-line bg-paper text-sub"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      {/* 탭 줄: 휴대폰은 왼쪽에 ☰(약속 정보), 탭은 가운데 */}
+      <div
+        className={`grid items-center gap-2 ${sideToggle ? "grid-cols-[2.5rem_minmax(0,1fr)_2.5rem]" : "grid-cols-1"} ${slot ? "" : "mt-4"}`}
+      >
+        {sideToggle}
+        <div
+          role="tablist"
+          data-coachmark="tabs"
+          className="mx-auto grid h-10 w-full max-w-60 grid-cols-2 gap-0.5 rounded-xl bg-muted p-[3px] lg:mx-0"
+        >
+          {(extraTab
+            ? ([
+                ["all", "시간표"],
+                ["extra", extraTab.label],
+              ] as const)
+            : ([
+                ["mine", "내 시간"],
+                ["all", "모두의 시간"],
+              ] as const)
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={view === key}
+              onClick={() => pickTab(key)}
+              className={`rounded-[9px] text-sm ${
+                view === key
+                  ? "bg-paper font-bold text-blue shadow-[0_1px_4px_rgb(36_48_71/0.10)]"
+                  : "text-sub hover:text-text"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="mt-4">
-        <section className={`min-w-0 ${PANEL_BOX} p-4 sm:p-6 ${tab === "mine" ? "" : "hidden"}`}>
-          {/* 휴대폰은 제목을 빼고(바로 위 탭 「내 시간」과 겹침, R-39) 설명·범례를 제출 바의 「?」로 옮긴다(034).
-              읽기 전용은 제출 바가 없어 설명·범례를 그대로 보인다 */}
-          <h2 className="hidden text-lg font-bold lg:block">내 가능 시간</h2>
-          <p className={`text-sm text-sub lg:mt-1 ${readOnly ? "" : "hidden lg:block"}`}>
-            {readOnly
-              ? "제출한 시간이에요."
-              : "30분 단위예요. 빈 칸부터 끌면 추가, 고른 칸부터 끌면 해제돼요. 휴대폰은 칸을 눌러 하나씩 고르거나, 「드래그로 선택」을 켜고 끌어서 골라요. 날짜를 누르면 하루 전체를 골라요."}
-          </p>
+      {extraTab?.hint && view === "all" && (
+        <p className="mt-3 text-center text-xs text-sub lg:text-left">{extraTab.hint}</p>
+      )}
+
+      <div className={extraTab?.hint && view === "all" ? "mt-3" : "mt-4"}>
+        {extraTab && (
+          <section className={`min-w-0 ${GRID_CARD} ${view === "extra" ? "" : "hidden"}`}>
+            {extraTab.panel}
+          </section>
+        )}
+        <section className={`min-w-0 ${GRID_CARD} ${view === "mine" ? "" : "hidden"}`}>
+          {/* 약속행 「중간」 안: 제목은 바로 위 탭과 겹쳐 빼고, 설명은 한 줄만. 자세한 설명·색 견본은
+              휴대폰에서 제출 바의 「?」(034). 넓은 화면은 한 줄 설명 오른쪽에 색 견본. 읽기 전용은 제출 바가 없어 견본을 그대로 보인다 */}
           <div
-            className={`mt-3 flex-wrap gap-3 text-xs text-sub ${readOnly ? "flex" : "hidden lg:flex"}`}
+            className={`flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-sub ${readOnly ? "flex" : "hidden lg:flex"}`}
           >
-            {narrow ? <CellKey /> : <LegendItems />}
+            <p>
+              {readOnly
+                ? "제출한 시간이에요."
+                : "30분 단위 · 끌어서 추가·해제 · 날짜를 누르면 하루 전체"}
+            </p>
+            <div className="flex flex-wrap gap-3">{narrow ? <CellKey /> : <LegendItems />}</div>
           </div>
-          <div className={readOnly ? "mt-3" : "lg:mt-3"}>
+          <div className={readOnly ? "mt-4" : "lg:mt-4"}>
             <MyGrid
               grid={grid}
               selection={selection}
@@ -532,31 +589,65 @@ export function AvailabilityBoard({
               onUnitChange={setUnit}
               onToggleDay={narrow ? toggleDayWithUndo : undefined}
               nav={nav}
+              help={
+                <button
+                  type="button"
+                  aria-label="사용법"
+                  aria-haspopup="dialog"
+                  onClick={() => setGuide(true)}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-sub hover:bg-faint lg:hidden"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex size-[18px] items-center justify-center rounded-full border-[1.5px] border-current text-[11px] leading-none font-bold"
+                  >
+                    ?
+                  </span>
+                </button>
+              }
             />
           </div>
         </section>
 
-        <section className={`min-w-0 ${PANEL_BOX} p-4 sm:p-6 ${tab === "all" ? "" : "hidden"}`}>
-          <h2 className="text-lg font-bold">모두의 가능 시간</h2>
-          <p className="mt-1 text-sm text-sub">
-            제출한 시간만 보여요. 색이 진할수록 가능한 사람이 많아요.
-          </p>
-          <div className="mt-3">
+        <section
+          className={`min-w-0 ${GRID_CARD} ${view === "all" || view === "person" ? "" : "hidden"}`}
+        >
+          {view === "person" ? (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-bg px-3 py-2">
+              <p className="min-w-0 truncate text-sm">
+                <b>{personName ?? "참여자"}</b>
+                <span className="text-sub"> 님의 시간 · 읽기 전용</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => pickTab("all")}
+                className="shrink-0 text-xs font-bold text-blue"
+              >
+                모두 보기
+              </button>
+            </div>
+          ) : (
+            <p className="mb-4 hidden text-xs text-sub lg:block">
+              제출한 시간만 보여요 · 진할수록 가능한 사람이 많아요
+            </p>
+          )}
+          <div>
             {/* 휴대폰: 「내 시간」과 같은 표시 단위(드래그 버튼 없음, R-40) */}
+            {nav}
             {narrow && (
-              <div className="mb-3 flex items-center">
+              <div className="mb-3 border-b border-line pb-3">
                 <UnitPicker unit={unit} onChange={setUnit} />
               </div>
             )}
-            {nav}
             <EveryoneGrid
               grid={grid}
               page={page}
               unit={narrow ? unit : 1}
               nowMs={nowMs}
-              sheet={narrow && tab === "all"}
               participants={snapshot.participants}
               total={snapshot.total}
+              only={view === "person" ? (picked ?? undefined) : undefined}
+              settings={snapshot.settings}
               today={nowMs > 0 ? seoulDateOf(new Date(nowMs)) : null}
             />
           </div>
@@ -566,8 +657,19 @@ export function AvailabilityBoard({
       {!readOnly && (
         <div
           data-drag-dock
-          className="sticky bottom-0 z-30 mt-4 -mx-4 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-card sm:border"
+          className="sticky bottom-0 z-30 mt-4 -mx-4 rounded-t-[24px] bg-paper px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgb(31_43_67/0.08)] sm:mx-0 sm:rounded-[24px] sm:px-5 sm:pb-3.5"
         >
+          {toast && !dayUndo && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-center px-4 pb-2">
+              <p
+                key={toast.id}
+                role="status"
+                className="animate-[toast_2.5s_ease-in-out_forwards] rounded-full bg-text/90 px-4 py-2 text-sm font-medium text-white shadow-lg"
+              >
+                {toast.text}
+              </p>
+            </div>
+          )}
           {dayUndo && (
             <div className="pointer-events-none absolute inset-x-0 bottom-full flex justify-center px-4 pb-2">
               <div
@@ -591,49 +693,63 @@ export function AvailabilityBoard({
               </div>
             </div>
           )}
-          <div
-            id="grid-help"
-            hidden={!helpOpen}
-            className="mb-3 border-b border-line pb-3 lg:hidden"
-          >
-            <CellKey />
-            <p className="mt-2 text-xs text-sub">날짜를 누르면 하루 전체를 골라요.</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="font-medium">{SUBMISSION_LABELS[state]}</p>
-              {/* 좁은 화면(lg 미만)은 짧은 문구를 한 줄로 보이고, 화면 낭독기는 늘 전체 문구를 읽는다(034) */}
-              <p
-                className="truncate whitespace-nowrap text-xs text-sub"
-                data-selected-slots={futureSlots.length}
-              >
-                <span aria-hidden="true" data-summary-short className="lg:hidden">
-                  {formatSelectionShort(futureSlots)}
-                </span>
-                <span className="sr-only lg:not-sr-only">
-                  {formatSelectionSummary(futureSlots)}
-                </span>
-              </p>
+          {/* 약속행 제출 바: 위 한 줄(상태 · 고른 시간 ······ 마감까지), 아래 꽉 찬 제출 버튼. 넓은 화면은 한 줄 */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-3 text-xs">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={`size-2 shrink-0 rounded-full ${STATE_DOT[state]}`}
+                />
+                <p className="shrink-0 font-bold text-text">{SUBMISSION_LABELS[state]}</p>
+                {/* 좁은 화면(lg 미만)은 짧은 문구를 한 줄로 보이고, 화면 낭독기는 늘 전체 문구를 읽는다(034) */}
+                <p
+                  className="min-w-0 truncate whitespace-nowrap text-sub"
+                  data-selected-slots={futureSlots.length}
+                >
+                  <span className="sr-only">{formatSelectionSummary(futureSlots)}</span>
+                </p>
+              </div>
+              {snapshot.status === "collecting" && (
+                <p className="flex shrink-0 items-baseline gap-1 whitespace-nowrap">
+                  <span className="text-sub">마감까지</span>
+                  <Countdown snapshot={snapshot} onReached={revalidate} plain />
+                </p>
+              )}
             </div>
-            <button
-              type="button"
-              aria-label="칸 색 안내"
-              aria-expanded={helpOpen}
-              aria-controls="grid-help"
-              onClick={() => setHelpOpen((open) => !open)}
-              className={`flex h-control w-10 shrink-0 items-center justify-center rounded-control border text-base font-bold lg:hidden ${
-                helpOpen ? "border-blue bg-blue-soft text-ink" : "border-line bg-paper text-ink"
-              }`}
-            >
-              ?
-            </button>
-            <div className="w-36 shrink-0 sm:w-60">
-              <Button disabled={submitting} onClick={() => void submit(false)}>
-                {submitting && !confirmEmpty
-                  ? "제출 중…"
-                  : snapshot.me.submitted
-                    ? "다시 제출"
-                    : "가능 시간 제출"}
+            <div data-coachmark="submit" className="sm:w-60 sm:shrink-0">
+              {/* 제출한 뒤: 바꾼 게 없으면 연파랑 버튼(급하지 않음), 고친 게 있으면 진한 파랑(다시 내야 함). 둘 다 ↻ + 「다시 제출」 */}
+              <Button
+                className={`h-12 gap-1.5 rounded-2xl text-[15px] ${
+                  state === "submitted"
+                    ? "!bg-blue-soft !text-blue hover:!bg-blue-line/40 active:!bg-blue-line/50"
+                    : ""
+                }`}
+                disabled={submitting}
+                onClick={() => void submit(false)}
+              >
+                {submitting && !confirmEmpty ? (
+                  "제출 중…"
+                ) : snapshot.me.submitted ? (
+                  <>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      className="size-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M16 10a6 6 0 1 1-1.8-4.3" />
+                      <path d="M16 3.5v3.2h-3.2" />
+                    </svg>
+                    다시 제출
+                  </>
+                ) : (
+                  "가능 시간 제출"
+                )}
               </Button>
             </div>
           </div>
@@ -644,6 +760,8 @@ export function AvailabilityBoard({
           )}
         </div>
       )}
+
+      {guide && <Coachmarks steps={GUIDE_STEPS} onClose={() => setGuide(false)} />}
 
       <ConfirmDialog
         open={confirmEmpty}
@@ -682,11 +800,58 @@ const STATUS_BADGE: Record<string, { label: string; tone: "blue" | "muted" }> = 
   confirmed: { label: "약속 확정", tone: "blue" },
 };
 
+// 제출 상태 점 색: 제출 전 회색, 입력·수정 중 주황(#f2a33a), 제출됨 파랑
+const STATE_DOT: Record<keyof typeof SUBMISSION_LABELS, string> = {
+  not_submitted: "bg-sub/50",
+  editing: "bg-[#f2a33a]",
+  submitted: "bg-blue",
+  editing_resubmit: "bg-[#f2a33a]",
+};
+
+// 사용법 안내 단계(약속행 코치마크를 zeus 기능에 맞춤). 대상이 화면에 없으면 그 단계는 건너뛴다
+const GUIDE_STEPS: CoachStep[] = [
+  {
+    target: "mode",
+    title: "끌어서 고르려면 ‘드래그’를 켜요",
+    description: "켜면 손가락으로 쓸어서 여러 칸을 한 번에 골라요. 끄면 화면이 움직여요.",
+  },
+  {
+    target: "grid",
+    title: "가능한 시간을 칠해 주세요",
+    description: "칸을 누르면 골라지고, 다시 누르면 지워져요. 날짜를 누르면 하루 전체를 골라요.",
+    extra: (
+      <div className="[&>div]:flex-wrap [&>div]:gap-y-2">
+        <CellKey />
+      </div>
+    ),
+  },
+  {
+    target: "unit",
+    title: "칸 크기를 정해요",
+    description:
+      "30m·1h·2h를 누르면 한 칸이 30분·1시간·2시간이 돼요. 일부만 고른 칸은 1/2처럼 보여요.",
+  },
+  {
+    target: "tabs",
+    title: "겹치는 시간은 ‘모두의 시간’에서",
+    description: "진할수록 가능한 사람이 많아요. 칸을 누르면 누가 되는지 보여요.",
+  },
+  {
+    target: "submit",
+    title: "마지막으로 ‘가능 시간 제출’",
+    description: "제출해야 다른 사람에게 반영돼요. 고친 뒤에도 다시 제출해 주세요.",
+  },
+];
+
+// 시간표 카드(약속행): 테두리 없이 크게 둥근 흰 카드 + 옅은 그림자. 휴대폰은 좌우로 8px씩 넓혀 시간표 가로를 키운다
+const GRID_CARD =
+  "-mx-2 rounded-[24px] bg-paper px-2.5 py-5 shadow-[0_2px_16px_rgb(31_43_67/0.06)] min-[400px]:px-4 sm:mx-0 sm:rounded-[28px] sm:p-6";
+
 // 넓은 화면 칸 색 범례(데스크톱 그대로, 가능 칸에 체크만 더함)
 function LegendItems() {
   return (
     <>
-      <Legend className="bg-blue text-white" label="가능">
+      <Legend className="border border-blue-line bg-blue-soft text-blue" label="가능">
         <Check className="h-2.5 w-2.5" />
       </Legend>
       <Legend className="border border-line bg-paper" label="불가능" />
@@ -699,11 +864,11 @@ function LegendItems() {
 function CellKey() {
   return (
     <div data-cell-key className="flex flex-nowrap items-center gap-3 text-xs text-sub">
-      <Legend className="bg-blue text-white" label="선택">
+      <Legend className="border border-blue-line bg-blue-soft text-blue" label="선택">
         <Check className="h-2.5 w-2.5" />
       </Legend>
       <Legend
-        className="w-6 bg-blue-soft text-[0.5625rem] font-medium leading-none text-ink shadow-[inset_0_0_0_1.5px_var(--color-blue)]"
+        className="w-6 border border-blue bg-blue-soft text-[0.5625rem] font-bold leading-none text-ink"
         label="일부"
       >
         n/m
@@ -743,10 +908,12 @@ function Countdown({
   snapshot,
   onReached,
   prefix = "",
+  plain = false,
 }: {
   snapshot: Snapshot;
   onReached: () => void;
   prefix?: string; // 제목 옆에 따로 둘 때 「마감까지 」
+  plain?: boolean; // 약속행 탭 줄: 배지 없이 파란 굵은 글자
 }) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const reachedRef = useRef(false);
@@ -769,6 +936,17 @@ function Countdown({
 
   if (remaining === null) return null;
   const text = formatRemaining(remaining);
+  if (plain) {
+    return (
+      <span
+        className={`text-xs font-bold tabular-nums ${
+          remaining <= 24 * 60 * 60 * 1000 ? "text-danger" : "text-blue" // 하루 이하로 남으면 빨강
+        }`}
+      >
+        {text ? text.replace(/ 남음$/, "") : "확인 중…"}
+      </span>
+    );
+  }
   return (
     <span
       className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${

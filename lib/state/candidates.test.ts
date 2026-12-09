@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeCandidateSpans,
   computeCandidates,
   countAvailableParticipants,
   validateCandidateStart,
@@ -700,5 +701,94 @@ describe("validateCandidateStart (STATE-API-05 확정 재검증) — computeCand
         },
       );
     });
+  });
+});
+
+describe("computeCandidateSpans (약속행: 최소 시간보다 긴 연속 가능 시간 = 후보 하나)", () => {
+  // 9:00~12:00, 최소 1시간. 결과를 "시작~끝(가장 늦은 시작):인원" 문자열로
+  const spanRow = (start: string, end: string, latest: string, count: number) =>
+    `${iso(start)}~${iso(end)}(${iso(latest)}):${count}`;
+  const spans = (result: ReturnType<typeof computeCandidateSpans>) =>
+    result.map(
+      (c) =>
+        `${c.startAt.toISOString()}~${c.endAt.toISOString()}(${c.latestStartAt.toISOString()}):${c.availableParticipantCount}`,
+    );
+  const D = "2026-11-10";
+
+  it("같은 사람들이 이어서 가능하면 30분씩 밀린 시작점들을 한 후보로 묶는다", () => {
+    const both = slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00");
+    const result = computeCandidateSpans({
+      settings: settings(),
+      participants: [person(both), person(both)],
+      now: BEFORE_RANGE,
+    });
+    // 시작 9:00·9:30·10:00 → 9:00~11:30 하나, 가장 늦은 시작 10:30
+    expect(spans(result)).toEqual([
+      spanRow(`${D}T09:00:00+09:00`, `${D}T11:30:00+09:00`, `${D}T10:30:00+09:00`, 2),
+    ]);
+  });
+
+  it("딱 최소 시간만큼이면 시작과 가장 늦은 시작이 같다", () => {
+    const both = slotsOn(D, "10:00", "10:30");
+    const result = computeCandidateSpans({
+      settings: settings(),
+      participants: [person(both), person(both)],
+      now: BEFORE_RANGE,
+    });
+    expect(spans(result)).toEqual([
+      spanRow(`${D}T10:00:00+09:00`, `${D}T11:00:00+09:00`, `${D}T10:00:00+09:00`, 2),
+    ]);
+  });
+
+  it("가능한 사람이 바뀌면 끊어서 따로 후보로, 순서는 인원 많은 순 → 이른 시작 순", () => {
+    const a = person(slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00", "11:30"));
+    const b = person(slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00", "11:30"));
+    const c = person(slotsOn(D, "09:00", "09:30"));
+    const result = computeCandidateSpans({
+      settings: settings(),
+      participants: [a, b, c],
+      now: BEFORE_RANGE,
+    });
+    // 9:00(3명: a·b·c) / 9:30~(a·b, 2명): 9:30·10:00·10:30·11:00 시작 → 9:30~12:00
+    expect(spans(result)).toEqual([
+      spanRow(`${D}T09:00:00+09:00`, `${D}T10:00:00+09:00`, `${D}T09:00:00+09:00`, 3),
+      spanRow(`${D}T09:30:00+09:00`, `${D}T12:00:00+09:00`, `${D}T11:00:00+09:00`, 2),
+    ]);
+  });
+
+  it("인원이 같아도 사람이 다르면 끊는다", () => {
+    const result = computeCandidateSpans({
+      settings: settings(),
+      participants: [
+        person(slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00", "11:30")),
+        person(slotsOn(D, "09:00", "09:30")),
+        person(slotsOn(D, "10:30", "11:00", "11:30")),
+      ],
+      now: BEFORE_RANGE,
+    });
+    expect(spans(result)).toEqual([
+      spanRow(`${D}T09:00:00+09:00`, `${D}T10:00:00+09:00`, `${D}T09:00:00+09:00`, 2),
+      spanRow(`${D}T10:30:00+09:00`, `${D}T12:00:00+09:00`, `${D}T11:00:00+09:00`, 2),
+    ]);
+  });
+
+  it("다른 날로는 잇지 않는다", () => {
+    const two = settings({ dateRangeEnd: "2026-11-11" });
+    const slots = [...slotsOn(D, "11:00", "11:30"), ...slotsOn("2026-11-11", "09:00", "09:30")];
+    const result = computeCandidateSpans({
+      settings: two,
+      participants: [person(slots), person(slots)],
+      now: BEFORE_RANGE,
+    });
+    expect(result).toHaveLength(2);
+  });
+
+  it("묶은 후보의 모든 시작점은 확정 재검증(validateCandidateStart)을 통과한다", () => {
+    const both = slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00");
+    const input = { settings: settings(), participants: [person(both), person(both)], now: BEFORE_RANGE };
+    const [span] = computeCandidateSpans(input);
+    for (let t = span.startAt.getTime(); t <= span.latestStartAt.getTime(); t += 30 * 60_000) {
+      expect(validateCandidateStart({ ...input, startAt: new Date(t) }).ok).toBe(true);
+    }
   });
 });
