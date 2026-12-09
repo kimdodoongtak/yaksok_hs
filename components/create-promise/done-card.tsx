@@ -130,7 +130,7 @@ export function DoneCard({
                 {formatDuration(settings.durationMinutes)}
               </TicketDetail>
               <TicketDetail label="정원">방장 포함 {settings.participantLimit}명</TicketDetail>
-              <TicketDetail label="투표 마감">
+              <TicketDetail label="응답 마감">
                 {formatDeadline(settings.votingDeadlineAt)}{" "}
                 <span className="text-xs text-sub">KST</span>
               </TicketDetail>

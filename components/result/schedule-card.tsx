@@ -23,10 +23,7 @@ export function ScheduleCard({
 }) {
   const { dateRange, dailyTimeRange } = settings;
   return (
-    <section
-      aria-label="약속 일정"
-      className="overflow-hidden rounded-2xl bg-paper shadow-[0_2px_10px_rgb(31_43_67/0.05)]"
-    >
+    <section aria-label="약속 일정" className="overflow-hidden rounded-card bg-paper shadow-card">
       <div className="flex items-center justify-between gap-2 bg-blue px-5 py-3.5 text-white">
         <h2 className="text-base font-bold">약속 일정</h2>
         <span className="rounded-full bg-white/20 px-2.5 py-1 text-xs font-bold">

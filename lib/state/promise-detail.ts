@@ -30,6 +30,7 @@ type PromiseRow = {
   duration_minutes: number | null;
   voting_deadline_at: Date | null;
   confirmed_start_at: Date | null;
+  confirmed_end_at: Date | null; // 약속행: 방장이 고른 확정 끝(예전 확정은 null)
 };
 
 const VIEW_STATUSES: readonly string[] = ["draft", "collecting", "closed", "confirmed"];
@@ -46,7 +47,7 @@ export async function getPromiseDetail(auth: PromiseSession): Promise<PromiseDet
         SELECT status, created_at, participant_limit,
                date_range_start::text AS date_range_start, date_range_end::text AS date_range_end,
                daily_start_minute, daily_end_minute, duration_minutes,
-               voting_deadline_at, confirmed_start_at
+               voting_deadline_at, confirmed_start_at, confirmed_end_at
         FROM promises WHERE id = ${auth.promise.id}::uuid`;
       const keep = { session: { expiresAt: auth.session.expiresAt, now } };
 
@@ -95,6 +96,7 @@ export async function getPromiseDetail(auth: PromiseSession): Promise<PromiseDet
         durationMinutes: promise.duration_minutes,
         votingDeadlineAt: promise.voting_deadline_at,
         confirmedStartAt: promise.confirmed_start_at,
+        confirmedEndAt: promise.confirmed_end_at,
       };
 
       let availableParticipantCount: number | null = null;
@@ -105,7 +107,9 @@ export async function getPromiseDetail(auth: PromiseSession): Promise<PromiseDet
           throw new Error("확정 일정 값이 없는 confirmed 약속");
         }
         // 확정 구간의 슬롯만 읽는다. 지난 시각이어도, 현재 날짜·하루 범위 밖이어도 그대로 센다
-        const endAt = new Date(startAt.getTime() + duration * MINUTE_MS);
+        // 저장된 끝(약속행)이 있으면 그 구간, 없으면 시작 + 현재 소요 시간
+        const endAt =
+          promise.confirmed_end_at ?? new Date(startAt.getTime() + duration * MINUTE_MS);
         const people = await tx.participant.findMany({
           where: {
             promiseId: auth.promise.id,
@@ -128,7 +132,7 @@ export async function getPromiseDetail(auth: PromiseSession): Promise<PromiseDet
             slots: person.availableSlots.map((slot) => slot.slotStartAt),
           })),
           startAt,
-          durationMinutes: duration,
+          durationMinutes: (endAt.getTime() - startAt.getTime()) / MINUTE_MS,
         });
       }
 

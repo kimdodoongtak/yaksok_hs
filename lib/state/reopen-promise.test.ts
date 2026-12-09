@@ -22,6 +22,7 @@ type PromiseRow = {
   duration_minutes: number;
   voting_deadline_at: Date;
   confirmed_start_at: Date | null;
+  confirmed_end_at: Date | null;
   link_created_at: Date;
 };
 
@@ -124,6 +125,7 @@ const tx = {
           votingDeadlineAt: Date;
           status: string;
           confirmedStartAt: null;
+          confirmedEndAt?: null;
         };
       }) => {
         const row = db.promise!;
@@ -136,6 +138,7 @@ const tx = {
         row.voting_deadline_at = data.votingDeadlineAt;
         row.status = data.status;
         row.confirmed_start_at = data.confirmedStartAt;
+        if (data.confirmedEndAt !== undefined) row.confirmed_end_at = data.confirmedEndAt;
         return { id: row.id };
       },
     ),
@@ -175,6 +178,7 @@ function seed(status = "closed") {
     duration_minutes: 60,
     voting_deadline_at: OLD_DEADLINE,
     confirmed_start_at: status === "confirmed" ? at("2026-11-10T09:00") : null,
+    confirmed_end_at: status === "confirmed" ? at("2026-11-10T11:30") : null,
     link_created_at: new Date("2026-11-01T10:00:00+09:00"),
   };
   db.people = [
@@ -358,11 +362,15 @@ describe("reopenPromise (STATE-API-06)", () => {
     });
   });
 
-  it("confirmed면 confirmed_start_at을 NULL로 하고 confirmationCleared=true", async () => {
+  it("confirmed면 confirmed_start_at·confirmed_end_at을 NULL로 하고 confirmationCleared=true", async () => {
     seed("confirmed");
     const result = await reopenPromise(AUTH, { votingDeadlineAt: NEW_DEADLINE });
     expect(result.kind === "ok" && result.changeImpact.confirmationCleared).toBe(true);
-    expect(db.promise).toMatchObject({ status: "collecting", confirmed_start_at: null });
+    expect(db.promise).toMatchObject({
+      status: "collecting",
+      confirmed_start_at: null,
+      confirmed_end_at: null,
+    });
     expect(peopleNow()).toEqual(unchangedPeople()); // 확정 해제만으로 입력을 지우지 않는다 (STATE-09-05)
   });
 

@@ -74,9 +74,7 @@ export function HostMenu({
           <div className="flex flex-wrap items-center gap-3">
             <p className={embedded ? "sr-only" : "min-w-0 flex-1 text-sm text-sub"}>
               <span className="font-medium text-text">방장 메뉴</span>
-              {collecting
-                ? " · 응답이 충분히 모였다면 마감 시각 전에 마감할 수 있어요."
-                : " · 마감·확정 뒤에도 다시 열거나 취소할 수 있어요."}
+              {collecting && " · 응답이 다 모였다면 지금 바로 마감할 수 있어요"}
             </p>
             <div className={`flex w-full gap-2 ${embedded ? "" : "@min-[40rem]:w-auto"}`}>
               {collecting && (

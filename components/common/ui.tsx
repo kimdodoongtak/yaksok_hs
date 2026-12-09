@@ -40,7 +40,7 @@ export function PageShell({ children }: { children: ReactNode }) {
   return (
     <IdentityProvider>
       <Header />
-      <main className="mx-auto w-full max-w-page flex-1 px-4 py-6 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-page flex-1 px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         {children}
       </main>
     </IdentityProvider>
@@ -59,7 +59,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-card border border-line bg-paper p-5 ${
+      className={`rounded-card border border-line/50 bg-paper p-6 shadow-card sm:p-7 ${
         center ? "mx-auto max-w-card sm:mt-10" : ""
       } ${className}`}
     >
@@ -70,11 +70,11 @@ export function Card({
 
 // 참여 뒤 화면의 칸. PANEL_BOX는 모양만, PANEL은 페이지 폭 가운데 정렬까지(방장 메뉴·명단·후보·결과·내 참여)
 // 그리드·나란히 놓인 칸 안에서는 PANEL_BOX를 쓴다(mx-auto가 칸 폭을 내용 폭으로 줄인다)
-export const PANEL_BOX = "rounded-card border border-line bg-paper";
+export const PANEL_BOX = "rounded-card border border-line/50 bg-paper shadow-card";
 export const PANEL = `mx-auto max-w-page ${PANEL_BOX}`;
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "dark" | "danger";
+  variant?: "primary" | "secondary" | "dark" | "danger" | "ghost";
 };
 
 // 기본 #4063d8 → 눌림·hover #294baf, 비활성 #eef2f8 + #68758a, 위험 #b63838, 포커스 2px #4063d8
@@ -83,6 +83,8 @@ const VARIANT = {
   secondary: "border border-line bg-paper text-ink hover:bg-faint active:bg-blue-soft",
   dark: "bg-text text-white",
   danger: "bg-danger text-white hover:bg-danger/90 active:bg-danger/80",
+  // 글자만 있는 버튼 (확인 창 「돌아가기」, 약속행)
+  ghost: "text-sub hover:bg-faint active:bg-muted disabled:!bg-transparent disabled:text-sub/50",
 };
 
 // 약속행 사이드바의 회색 버튼 (Button className에 덧붙인다)

@@ -132,7 +132,7 @@ export function SetupForm(props: {
     const found: Partial<Record<Field, string>> = {};
     if (!range.start || !range.end) found.dateRange = "시작일과 종료일을 모두 골라 주세요.";
     const deadlinePayload = deadline ? toDeadlinePayload(deadline) : null;
-    if (!deadlinePayload) found.votingDeadlineAt = "투표 마감 시각을 입력해 주세요.";
+    if (!deadlinePayload) found.votingDeadlineAt = "응답 마감 시각을 입력해 주세요.";
     setErrors(found);
     if (Object.keys(found).length > 0 || !range.start || !range.end || !deadlinePayload) return;
 
@@ -178,7 +178,7 @@ export function SetupForm(props: {
   const countdown =
     left === null ? (
       // 다른 기기·저장소 삭제로 경과 시간 기준값이 없다. 남은 시간은 서버만 알며 만료는 410으로 판정한다
-      <Badge size="status">등록 후 10분 안에 설정을 마쳐야 합니다</Badge>
+      <Badge size="status">등록 후 10분 안에 설정을 마쳐 주세요</Badge>
     ) : (
       <span role="timer" aria-live="off">
         <Badge size="status" tone={isUrgent(left) ? "danger" : "blue"}>
@@ -188,7 +188,7 @@ export function SetupForm(props: {
     );
 
   // 약속행 설정 배치 (yaksok_hs 설정 화면 모양): 진행 단계 → 제목·남은 시간 → 흰 카드 한 장에 모든 항목
-  // 한 페이지로 둔다(사용자 결정). zeus 그대로: 펼친 달력, 설정 시간 카운트다운, 투표 마감 입력(자동 기본값 + 직접 수정)
+  // 한 페이지로 둔다(사용자 결정). zeus 그대로: 펼친 달력, 설정 시간 카운트다운, 응답 마감 입력(자동 기본값 + 직접 수정)
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-card">
       <JourneyProgress stage={0} />
@@ -200,9 +200,9 @@ export function SetupForm(props: {
         {props.identity ? `${props.identity.nickname}님, ` : ""}약속을 설정해 주세요.
       </p>
       <div className="mt-6 divide-y divide-line rounded-card border border-line bg-paper px-5 sm:px-6">
-        <Group title="약속 날짜" desc="시작일과 종료일을 차례로 눌러 주세요.">
+        <Group title="약속 날짜" desc="시작일 → 종료일 순서로 탭">
           <p
-            className={`mb-4 rounded-field bg-bg px-4 py-3 ${range.start ? "text-base font-extrabold tabular-nums min-[360px]:text-lg" : "text-sm text-sub"}`}
+            className={`mb-3 ${range.start ? "text-lg font-extrabold text-ink tabular-nums" : "text-sm text-sub"}`}
           >
             {rangeText(range)}
           </p>
@@ -213,7 +213,7 @@ export function SetupForm(props: {
             invalid={!!errors.dateRange}
             framed={false}
           />
-          <p className="mt-3 text-xs leading-5 text-sub">오늘부터 3개월 안에서 고를 수 있어요.</p>
+          <p className="mt-3 text-xs leading-5 text-sub">오늘부터 3개월까지</p>
           {dateNotice && (
             <Notice tone="attention" role="status" className="mt-2">
               {dateNotice}
@@ -222,7 +222,7 @@ export function SetupForm(props: {
           <FieldError id="dateRange-error" message={errors.dateRange} />
         </Group>
 
-        <Group title="약속 시간대" desc="이 시간대 안에서 친구들이 가능한 시간을 골라요.">
+        <Group title="약속 시간대" desc="이 시간대 안에서 친구들이 가능한 시간을 선택하게 돼요">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
             <TimeSpinner
               label="시작"
@@ -253,7 +253,7 @@ export function SetupForm(props: {
           <FieldError id="dailyTimeRange-error" message={errors.dailyTimeRange} />
         </Group>
 
-        <Group title="최소 소요 시간" desc="이 시간 이상 함께할 수 있는 구간을 찾아요.">
+        <Group title="최소 소요 시간" desc="최소 이 시간 이상 겹치는 일정을 찾아드려요">
           <DurationSpinner
             minutes={duration}
             onUp={() => {
@@ -296,16 +296,14 @@ export function SetupForm(props: {
           }
         >
           <p className="text-xs leading-5 text-sub">
-            방장을 포함해 {PARTICIPANT_LIMIT_MIN}~{PARTICIPANT_LIMIT_MAX}명까지 정할 수 있어요.
-            <br />
-            숫자를 눌러 직접 입력할 수도 있어요.
+            방장 포함 {PARTICIPANT_LIMIT_MIN}~{PARTICIPANT_LIMIT_MAX}명
           </p>
           <FieldError id="participantLimit-error" message={errors.participantLimit} />
         </Group>
 
-        <Group title="투표 마감" desc="마감 후에는 응답을 수정할 수 없어요.">
+        <Group title="응답 마감" desc="마감 후엔 수정할 수 없어요">
           <DeadlinePicker
-            label="투표 마감 (한국 시간)"
+            label="응답 마감 (한국 시간)"
             value={deadline}
             today={today}
             maxDate={range.end ? addDays(range.end, -1) : null}
@@ -320,7 +318,7 @@ export function SetupForm(props: {
           <p className="mt-2 text-xs leading-5 text-sub">
             {range.end
               ? "눌러서 마감 날짜와 시각을 바꿀 수 있어요."
-              : "약속 날짜를 고르면 마감이 자동으로 채워져요."}
+              : "날짜를 고르면 자동으로 채워져요"}
           </p>
           <FieldError id="votingDeadlineAt-error" message={errors.votingDeadlineAt} />
         </Group>
@@ -342,7 +340,6 @@ export function SetupForm(props: {
           promiseId={promiseId}
           buttonLabel="약속 만들기 그만두기"
           look="quiet"
-          hint="그만두면 지금 만들던 약속이 삭제돼요."
           resolveSituation={async () => ({ kind: "draft_host" })}
           onLeft={() => props.onLeft(DRAFT_DISCARDED_NOTICE)}
           onRelink={() => props.onReset(RELINK_NOTICE)}
@@ -352,15 +349,20 @@ export function SetupForm(props: {
   );
 }
 
-const dotted = (ymd: string) => ymd.replaceAll("-", ".");
+// 「12월 10일」. 같은 달 끝은 「14일」만
+const monthDay = (ymd: string) => `${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10))}일`;
 
 function rangeText({ start, end }: DateRange): string {
-  if (start && end) return `${dotted(start)}\u00a0→ ${dotted(end)}`;
-  if (start) return `${dotted(start)} → 종료일을 골라 주세요`;
+  if (start && end) {
+    const sameMonth = start.slice(0, 7) === end.slice(0, 7);
+    const tail = sameMonth ? `${Number(end.slice(8, 10))}일` : monthDay(end);
+    return start === end ? monthDay(start) : `${monthDay(start)} ~ ${tail}`;
+  }
+  if (start) return `${monthDay(start)} ~ 종료일을 골라 주세요`;
   return "아직 고른 날짜가 없어요";
 }
 
-// 흰 카드 안의 한 묶음 (약속 날짜·하루 시간 범위·소요 시간·정원·투표 마감)
+// 흰 카드 안의 한 묶음 (약속 날짜·하루 시간 범위·소요 시간·정원·응답 마감)
 function Group(props: { title: string; desc?: string; aside?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (

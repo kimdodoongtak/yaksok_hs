@@ -77,7 +77,35 @@ describe("POST /api/v1/promises/[promiseId]/confirmation (STATE-API-05)", () => 
       `${COOKIE_PREFIX}tok${COOKIE_ATTRS}; Max-Age=${maxAge}`,
     );
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(confirmSchedule).toHaveBeenCalledWith(AUTH, START);
+    expect(confirmSchedule).toHaveBeenCalledWith(AUTH, START, null);
+  });
+
+  it("endAt을 주면 그 절대 시각을 확정 처리에 넘긴다 (약속행: 방장이 고른 끝)", async () => {
+    const longEnd = new Date("2026-11-10T16:30:00+09:00");
+    confirmSchedule.mockResolvedValueOnce({
+      kind: "ok",
+      startAt: START,
+      endAt: longEnd,
+      session: { expiresAt: null, now: LATER },
+    });
+    const res = await call({
+      startAt: "2026-11-10T14:00:00+09:00",
+      endAt: "2026-11-10T16:30:00+09:00",
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).currentConfirmation.endAt).toBe("2026-11-10T16:30:00+09:00");
+    expect(confirmSchedule).toHaveBeenCalledWith(AUTH, START, longEnd);
+  });
+
+  it("endAt 형식 오류 → 422 VALIDATION_FAILED(field endAt), 인증 전", async () => {
+    const res = await call({ startAt: "2026-11-10T14:00:00+09:00", endAt: "오후 4시" });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      code: "VALIDATION_FAILED",
+      message: "확정 끝 시각을 확인해 주세요.",
+      details: { field: "endAt" },
+    });
+    expect(authenticatePromiseSession).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -117,6 +145,7 @@ describe("POST /api/v1/promises/[promiseId]/confirmation (STATE-API-05)", () => 
     ["startAt 없음", {}, PROMISE_ID],
     ["startAt 숫자", { startAt: 1762750800000 }, PROMISE_ID],
     ["startAt null", { startAt: null }, PROMISE_ID],
+    ["endAt 숫자", { startAt: "2026-11-10T14:00:00+09:00", endAt: 1 }, PROMISE_ID],
   ])("%s → 400 INVALID_REQUEST, 인증 전, 쿠키 없음", async (_n, body, promiseId) => {
     const res = await call(body, undefined, promiseId);
     expect(res.status).toBe(400);

@@ -86,7 +86,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     await pickCalendarDay(hp, seoulDate(2));
     await pickCalendarDay(hp, seoulDate(4));
     // 약속행 마감 선택은 앱 달력 버튼이라 값은 data-value로 본다(형식은 datetime-local과 같다)
-    await expect(hp.getByLabel("투표 마감 (한국 시간)")).toHaveAttribute(
+    await expect(hp.getByLabel("응답 마감 (한국 시간)")).toHaveAttribute(
       "data-value",
       localOf(seoulDate(1), "18:00"),
     );
@@ -156,6 +156,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     }
     const last = people[2].page;
     await showTab(last, "내 시간");
+    await showDay(last, day); // 휴대폰은 한 주씩 넘긴다
     await dayToggle(last, day).click();
     await last.getByRole("button", { name: "가능 시간 제출" }).click();
     await expect(text(last, "제출했어요.")).toBeVisible();
@@ -260,6 +261,7 @@ test("약속 만들기부터 취소까지 한 약속의 전체 흐름 @smoke", a
     // 참여자1이 하루를 해제하고 다시 제출 → 방장의 모두의 시간에서 최대 3명
     const p1 = people[0].page;
     await showTab(p1, "내 시간");
+    await showDay(p1, day); // 휴대폰은 한 주씩 넘긴다
     await dayToggle(p1, day).click();
     await p1.getByRole("button", { name: "다시 제출" }).click();
     await dialogOf(p1).getByRole("button", { name: "가능 시간 없음으로 제출" }).click();

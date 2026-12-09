@@ -103,6 +103,19 @@ export function spanStarts(candidate: CandidateItem): { startAt: string; endAt: 
   return starts;
 }
 
+// 약속행: 시작을 정했을 때 방장이 고를 수 있는 끝(시작 + 최소 시간 ~ 후보 끝, 30분 간격). 최소 시간 = endAt - latestStartAt
+// latestStartAt이 없으면(이전 응답) 후보 끝 하나
+export function spanEnds(candidate: CandidateItem, startAt: string): string[] {
+  const end = Date.parse(candidate.endAt);
+  if (!candidate.latestStartAt) return [candidate.endAt];
+  const length = end - Date.parse(candidate.latestStartAt);
+  const ends: string[] = [];
+  for (let t = Date.parse(startAt) + length; t <= end; t += 30 * MINUTE_MS) {
+    ends.push(toSeoulIsoString(new Date(t)));
+  }
+  return ends.length > 0 ? ends : [candidate.endAt];
+}
+
 // 약속행: 후보 목록에 띄우는 가능한 사람 명단(등록순). 연속 후보는 같은 묶음이면 사람이 같으므로
 // 가장 이른 시작의 구간(startAt ~ startAt + 소요 시간)으로 센다. 소요 시간 = endAt - latestStartAt
 export function candidatePeople<P extends { submitted: boolean; slots: readonly number[] }>(
@@ -114,4 +127,12 @@ export function candidatePeople<P extends { submitted: boolean; slots: readonly 
   const length = Date.parse(candidate.endAt) - latest;
   const endAt = toSeoulIsoString(new Date(first + length));
   return people.filter((person) => isAvailableThroughout(person, candidate.startAt, endAt));
+}
+
+// 「2시간 30분」 (약속행 확정 창·확정 티켓)
+export function durationText(startAt: string, endAt: string): string {
+  const minutes = Math.round((Date.parse(endAt) - Date.parse(startAt)) / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 ? `${hours}시간` : "", rest > 0 ? `${rest}분` : ""].filter(Boolean).join(" ");
 }

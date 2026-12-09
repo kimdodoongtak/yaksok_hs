@@ -7,11 +7,11 @@
 //   스크롤할지 포인터 이벤트를 줄지 정하므로, 켠 상태 끌기 = 칸 선택·스크롤 없음, 끈 상태 끌기 = 스크롤·칸 그대로를 본다
 import { devices, type Page } from "@playwright/test";
 import { test, expect } from "./support/fixtures";
-import { seoulDate, slotMs } from "./support/api";
+import { pairDay, seoulDate, slotMs } from "./support/api";
 import { expectInputScreen, myCell, pressedCells, selectedCount, showDay } from "./support/ui";
 
 const MODE = "드래그로 선택";
-const HINT = "그리드 위에서는 끌어서 고르고, 스크롤은 날짜·시각 줄이나 그리드 밖에서 해 주세요.";
+const HINT = "화면을 내리려면 칸 바깥을 밀어 주세요";
 // 날짜 범위 시작이 내일(seoulDate(1))이라 slotMs(2, …)는 두 번째 열
 const SETTINGS = {
   dateRange: { startDate: seoulDate(1), endDate: seoulDate(7) },
@@ -115,8 +115,10 @@ test("휴대폰: 켜면 끌어서 사각형으로 여러 칸, 꺼져 있으면 �
   const P = await seed.collecting({ members: 0, settings: SETTINGS });
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
-  const from = slotMs(2, "18:00");
-  const to = slotMs(3, "19:00");
+  const d = pairDay(); // 이틀이 한 주(한 화면)에 있게
+  const from = slotMs(d, "18:00");
+  const to = slotMs(d + 1, "19:00");
+  await showDay(page, seoulDate(d));
   await myCell(page, from).scrollIntoViewIfNeeded();
 
   // 꺼진 상태: 끌어도 칸이 바뀌지 않는다
@@ -133,10 +135,10 @@ test("휴대폰: 켜면 끌어서 사각형으로 여러 칸, 꺼져 있으면 �
   await modeButton(page).tap();
   await syntheticTouchDrag(page, from, to);
   await expect.poll(() => pressedCells(page), { message: "켠 상태 끌기 6칸" }).toBe(6);
-  for (const ms of [from, slotMs(2, "19:00"), slotMs(3, "18:00"), to])
+  for (const ms of [from, slotMs(d, "19:00"), slotMs(d + 1, "18:00"), to])
     await expect(myCell(page, ms)).toHaveAttribute("aria-pressed", "true");
   // 고른 칸에서 시작하면 해제(첫 칸의 반대 상태)
-  await syntheticTouchDrag(page, from, slotMs(2, "18:30"));
+  await syntheticTouchDrag(page, from, slotMs(d, "18:30"));
   await expect.poll(() => pressedCells(page), { message: "고른 칸부터 끌면 해제" }).toBe(4);
 
   // 켠 상태 탭은 한 칸만 바뀐다(놓기 확정 + click이 두 번 바꾸지 않음) — 실제 터치
@@ -212,7 +214,9 @@ test("휴대폰 실제 터치(chromium CDP): 켜면 끌어서 칸 선택·스크
   };
 
   await expect(modeButton(page), "chromium 휴대폰 흉내도 터치 기기로 판정").toBeVisible();
-  const from = slotMs(2, "12:00");
+  const d = pairDay(); // 이틀이 한 주(한 화면)에 있게
+  const from = slotMs(d, "12:00");
+  await showDay(page, seoulDate(d));
   await myCell(page, from).scrollIntoViewIfNeeded();
 
   // 켠 상태: 12:00~13:00 × 두 열 = 6칸, 스크롤 없음
@@ -223,7 +227,7 @@ test("휴대폰 실제 터치(chromium CDP): 켜면 끌어서 칸 선택·스크
   await settle();
   const start = await scrollY();
   const p = await center(page, from);
-  const q = await center(page, slotMs(3, "13:00"));
+  const q = await center(page, slotMs(d + 1, "13:00"));
   await touchDrag(p, q);
   await expect.poll(() => pressedCells(page), { message: "켠 상태 실제 터치 끌기 6칸" }).toBe(6);
   await settle();

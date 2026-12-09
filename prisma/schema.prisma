@@ -38,6 +38,8 @@ model Promise {
   /// draft | collecting | closed | confirmed | cancelled (CHECK)
   status           String    @default("draft") @db.VarChar
   confirmedStartAt DateTime? @map("confirmed_start_at") @db.Timestamptz(3)
+  /// 약속행: 방장이 이어진 후보 폭 안에서 고른 확정 끝. NULL이면(이 칸 이전 확정) 시작 + 소요 시간
+  confirmedEndAt   DateTime? @map("confirmed_end_at") @db.Timestamptz(3)
   cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz(3)
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 

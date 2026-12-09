@@ -39,6 +39,7 @@ function promiseRow(overrides: Record<string, unknown> = {}) {
     duration_minutes: 60,
     voting_deadline_at: at("2026-11-09T18:00:00+09:00"),
     confirmed_start_at: null,
+    confirmed_end_at: null,
     ...overrides,
   };
 }
@@ -187,6 +188,7 @@ describe("getPromiseDetail (STATE-API-01)", () => {
           durationMinutes: null,
           votingDeadlineAt: null,
           confirmedStartAt: null,
+          confirmedEndAt: null,
         },
         requesterRole: "host",
         availableParticipantCount: null,
@@ -274,6 +276,14 @@ describe("getPromiseDetail (STATE-API-01)", () => {
       expect(
         tx.participant.findMany.mock.calls[0][0].select.availableSlots.where.slotStartAt.lt,
       ).toEqual(at("2026-11-10T11:30:00+09:00"));
+    });
+
+    it("확정 끝 시각이 저장돼 있으면 [시작, 끝) 슬롯을 읽는다 (약속행)", async () => {
+      prepare(confirmed({ confirmed_end_at: at("2026-11-10T12:00:00+09:00") }));
+      await getPromiseDetail(AUTH);
+      expect(
+        tx.participant.findMany.mock.calls[0][0].select.availableSlots.where.slotStartAt.lt,
+      ).toEqual(at("2026-11-10T12:00:00+09:00"));
     });
 
     it("제출자가 없으면 0", async () => {

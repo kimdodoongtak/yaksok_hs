@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { PromiseSession } from "@/lib/member/session-auth";
 import { refreshActiveSessions } from "@/lib/member/session-expiry";
-import { validateCandidateStart, type CandidateRejection } from "./candidates";
+import { validateCandidateWindow, type CandidateRejection } from "./candidates";
 
 // session: 응답 시점의 요청자 세션 expires_at(행이 지워졌으면 null)과 판정 시각. 쿠키 Max-Age 계산용
 type SessionState = { session: { expiresAt: Date | null; now: Date } };
@@ -33,6 +33,7 @@ type LockedPromise = {
 export async function confirmSchedule(
   auth: PromiseSession,
   startAt: Date,
+  endAt: Date | null = null, // 약속행: 방장이 고른 끝. 없으면 시작 + 최소 시간
 ): Promise<ConfirmScheduleResult> {
   return prisma.$transaction(async (tx): Promise<ConfirmScheduleResult> => {
     // 링크 행은 잠그지 않고 created_at만 같이 읽는다(세션 만료 계산 인자. 확정이면 기준으로 쓰이지 않는다)
@@ -111,7 +112,7 @@ export async function confirmSchedule(
         availableSlots: { select: { slotStartAt: true } },
       },
     });
-    const verdict = validateCandidateStart({
+    const verdict = validateCandidateWindow({
       settings: {
         dateRangeStart: promise.date_range_start,
         dateRangeEnd: promise.date_range_end,
@@ -126,13 +127,16 @@ export async function confirmSchedule(
       })),
       now,
       startAt,
+      endAt,
     });
     if (!verdict.ok) return { kind: "invalid_candidate", reason: verdict.reason, ...current };
 
     // 확정 시각과 상태를 함께 저장한다. 제출 상태·슬롯은 건드리지 않는다 (처리 순서 7)
+    // 끝도 함께 저장한다(약속행). 끝을 안 받았으면 시작 + 최소 시간
     const confirmedStartAt = verdict.candidate.startAt;
+    const confirmedEndAt = verdict.candidate.endAt;
     await tx.$executeRaw`
-      UPDATE promises SET status = 'confirmed', confirmed_start_at = ${confirmedStartAt}
+      UPDATE promises SET status = 'confirmed', confirmed_start_at = ${confirmedStartAt}, confirmed_end_at = ${confirmedEndAt}
       WHERE id = ${auth.promise.id}::uuid AND status = 'closed'`;
 
     // C-10 잠정 A안: 링크 만료가 confirmed_start_at + 7일로 바뀌므로 세션도 같은 값으로 맞춘다.
@@ -154,7 +158,7 @@ export async function confirmSchedule(
     return {
       kind: "ok",
       startAt: confirmedStartAt,
-      endAt: verdict.candidate.endAt,
+      endAt: confirmedEndAt,
       session: { expiresAt: requesterRefreshed ? refreshed.expiresAt : session.expiresAt, now },
     };
   });

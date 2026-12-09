@@ -2,7 +2,7 @@
 // + 029-bug-repro.mjs의 관찰(빈 제출 확인 취소 직후 첫 드래그, 드래그 뒤 글자 선택)을 회귀 검사로
 // 시간 기준 판정은 요청 순서로 본다(030): 정기 폴링 응답보다 먼저 채워지는가, 변경 뒤 첫 폴링 응답에 반영되는가
 import { addSession, test, expect, expectPollReflects, subPath } from "./support/fixtures";
-import { as, cookieOf, call, seoulDate, slotAt, slotMs } from "./support/api";
+import { as, cookieOf, call, pairDay, seoulDate, slotAt, slotMs } from "./support/api";
 import { participantSlotCount } from "./support/db";
 import {
   CANDIDATES_TITLE,
@@ -21,7 +21,7 @@ import {
 import type { Request } from "@playwright/test";
 
 const NOTICE_CHANGED = "다른 곳에서 내용이 바뀌었어요. 최신 내용으로 다시 그렸어요.";
-const NOTICE_CONFLICT = "다른 기기에서 먼저 저장한 내용이 있어요.";
+const NOTICE_CONFLICT = "다른 기기에서 먼저 수정한 내역이 있어요.";
 const BOARD_POLL_MS = 5000; // components/availability/availability-board.tsx POLL_MS
 
 test("첫 조회·로컬 입력 유지·다른 기기 변경 안내·409 충돌·제출", async ({ seed, app }) => {
@@ -75,6 +75,7 @@ test("첫 조회·로컬 입력 유지·다른 기기 변경 안내·409 충돌�
         await expect(text(page, NOTICE_CHANGED)).toBeVisible({ timeout: 3000 });
       },
     });
+    await showDay(page, seoulDate(3)); // 휴대폰: 다른 기기가 고른 칸이 든 주
     expect(await pressedCells(page)).toBe(1);
     await expect(text(page, "제출됨")).toBeVisible();
   });
@@ -290,16 +291,18 @@ test("빈 제출 확인 취소 직후 첫 드래그 반영, 드래그 뒤 글자
   await page.getByRole("button", { name: /^가능 시간 제출$/ }).click();
   await dialogOf(page).getByRole("button", { name: "시간 선택으로" }).click();
   await expect(dialogOf(page)).toHaveCount(0);
-  const center = async (ms: number) => {
-    const cell = myCell(page, ms);
+  // 한 주(일~토)씩 넘기므로 칸이 든 주를 먼저 띄운다
+  const center = async (day: number, time: string) => {
+    await showDay(page, seoulDate(day));
+    const cell = myCell(page, slotMs(day, time));
     await cell.scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 200));
     const b = (await cell.boundingBox())!;
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   };
-  const drag = async (from: number, to: number) => {
-    const a = await center(from);
-    const b = (await myCell(page, to).boundingBox())!;
+  const drag = async (day: number, from: string, toDay: number, to: string) => {
+    const a = await center(day, from);
+    const b = (await myCell(page, slotMs(toDay, to)).boundingBox())!;
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
@@ -307,13 +310,13 @@ test("빈 제출 확인 취소 직후 첫 드래그 반영, 드래그 뒤 글자
     await page.waitForTimeout(50);
     await page.mouse.up();
   };
-  await drag(slotMs(2, "18:00"), slotMs(2, "19:00"));
+  await drag(2, "18:00", 2, "19:00");
   await expect
     .poll(() => pressedCells(page), { message: "확인 창 취소 직후 첫 드래그 3칸" })
     .toBe(3);
   const selection = () => page.evaluate(() => window.getSelection()?.toString() ?? "");
   // 칸에서 시작해 왼쪽 사이드바 글자 위까지 끌어도 글자가 선택되지 않는다
-  const start = await center(slotMs(3, "17:00"));
+  const start = await center(3, "17:00");
   const right = (await sideOf(page).getByText("최소 소요 시간").first().boundingBox())!;
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -321,7 +324,8 @@ test("빈 제출 확인 취소 직후 첫 드래그 반영, 드래그 뒤 글자
   await page.waitForTimeout(50);
   await page.mouse.up();
   expect(await selection()).toBe("");
-  await drag(slotMs(5, "17:00"), slotMs(6, "18:00"));
+  const d = pairDay(5); // 이틀 끌기는 같은 주 안의 이틀로
+  await drag(d, "17:00", d + 1, "18:00");
   expect(await selection()).toBe("");
 });
 
@@ -355,4 +359,23 @@ test("드래그 마지막 칸에 들어간 직후(0ms) 놓아도 3칸이 선택�
   await expect
     .poll(() => pressedCells(page), { message: "18:00·18:30·19:00 3칸", timeout: 3000 })
     .toBe(3);
+});
+
+test("처음 들어오면 사용법이 한 번 자동으로 뜨고, 닫은 뒤 다시 들어오면 뜨지 않는다", async ({
+  seed,
+  app,
+}) => {
+  const P = await seed.collecting({ members: 0 });
+  const { page } = await app.open(P, P.hostToken, "방장", {}, { autoGuide: true });
+  await expectInputScreen(page, P.hostNick);
+  const guide = page.locator("dialog[data-coachmarks]");
+  await expect(guide, "처음엔 누르지 않아도 뜬다").toBeVisible();
+  await expect(guide).toContainText("사용법");
+  await guide.getByRole("button", { name: "건너뛰기" }).click();
+  await expect(guide).toBeHidden();
+
+  await page.reload();
+  await expectInputScreen(page, P.hostNick);
+  await page.waitForTimeout(1000);
+  await expect(guide, "이미 본 사람에게는 다시 뜨지 않는다").toHaveCount(0);
 });

@@ -73,7 +73,7 @@ test("마감 확인 창: 포커스·Esc·바깥 클릭·요청 중 막기, 모�
   await expect.poll(() => focusedText(page)).toBe("응답 마감하기");
 
   await closeBtn.click();
-  await page.getByText("마감하면 참여자 모두").click();
+  await page.getByText("마감하면 참여자들이").click();
   await expect(dialogOf(page), "창 안 글자 클릭은 닫지 않음").toHaveCount(1);
 
   let release!: () => void;
@@ -90,7 +90,6 @@ test("마감 확인 창: 포커스·Esc·바깥 클릭·요청 중 막기, 모�
   await expect(dialogOf(page), "요청 중 Esc로 닫히지 않음").toHaveCount(1);
   await clickOutside(page);
   await expect(dialogOf(page), "요청 중 바깥 클릭으로 닫히지 않음").toHaveCount(1);
-  await expect(dialogOf(page).getByRole("button", { name: "닫기" })).toBeDisabled();
   await expect(dialogOf(page).getByRole("button", { name: "돌아가기" })).toBeDisabled();
   await expect(dialogOf(page).getByRole("button", { name: "마감하는 중…" })).toBeDisabled();
   await page.keyboard.press("Tab");

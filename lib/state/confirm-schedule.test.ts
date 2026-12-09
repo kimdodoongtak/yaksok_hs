@@ -110,9 +110,35 @@ describe("confirmSchedule (STATE-API-05)", () => {
     const updates = tx.$executeRaw.mock.calls.map((call) => sqlOf(call));
     expect(updates).toHaveLength(1);
     expect(updates[0].sql).toMatch(
-      /UPDATE promises SET status = 'confirmed', confirmed_start_at = \? WHERE id = \?::uuid AND status = 'closed'/,
+      /UPDATE promises SET status = 'confirmed', confirmed_start_at = \?, confirmed_end_at = \? WHERE id = \?::uuid AND status = 'closed'/,
     );
-    expect(updates[0].values).toEqual([startAt, PROMISE_ID]);
+    expect(updates[0].values).toEqual([startAt, at("2026-11-10T11:00:00+09:00"), PROMISE_ID]);
+  });
+
+  it("끝 시각을 주면 이어진 후보 폭 안에서 그 구간 그대로 확정·저장한다 (약속행)", async () => {
+    prepare(lockedRow());
+    const long = ["10:00", "10:30", "11:00", "11:30"];
+    tx.participant.findMany.mockResolvedValue([person(...long), person(...long)]);
+    const startAt = at("2026-11-10T10:00:00+09:00");
+    const endAt = at("2026-11-10T12:00:00+09:00");
+
+    const result = await confirmSchedule(AUTH, startAt, endAt);
+
+    expect(result).toMatchObject({ kind: "ok", startAt, endAt });
+    expect(sqlOf(tx.$executeRaw.mock.calls[0]).values).toEqual([startAt, endAt, PROMISE_ID]);
+  });
+
+  it("끝 시각이 최소 시간보다 짧으면 422 too_short (저장 없음)", async () => {
+    prepare(lockedRow());
+
+    const result = await confirmSchedule(
+      AUTH,
+      at("2026-11-10T10:00:00+09:00"),
+      at("2026-11-10T10:30:00+09:00"),
+    );
+
+    expect(result).toMatchObject({ kind: "invalid_candidate", reason: "too_short" });
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 
   it("공통 가능 1명인 시작점은 422 (저장 없음)", async () => {

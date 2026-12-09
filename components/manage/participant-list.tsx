@@ -75,9 +75,7 @@ export function ParticipantListPanel({
     <section
       aria-label="참여자 명단"
       className={
-        side
-          ? "rounded-2xl bg-paper p-5 shadow-[0_2px_10px_rgb(31_43_67/0.05)]"
-          : `${PANEL} mb-4 px-4 py-3 @min-[40rem]:px-5`
+        side ? "rounded-card bg-paper p-5 shadow-card" : `${PANEL} mb-4 px-4 py-3 @min-[40rem]:px-5`
       }
     >
       <div className="flex items-center gap-3">
@@ -162,7 +160,7 @@ export function ParticipantListPanel({
                     {canRemove && !person.isMe && (
                       <button
                         type="button"
-                        className="shrink-0 rounded-control border border-line px-3 py-1.5 text-xs font-medium text-danger hover:bg-faint disabled:text-sub"
+                        className="shrink-0 rounded-control px-3 py-1.5 text-xs font-medium text-sub transition-colors hover:bg-danger/8 hover:text-danger focus-visible:text-danger disabled:text-sub/50"
                         disabled={busy}
                         onClick={() => {
                           setAsking(person);
@@ -194,7 +192,7 @@ export function ParticipantListPanel({
           setError(null);
         }}
       >
-        <p>이 약속에 다시 로그인할 수 없고, 입력은 집계에서 빠져요.</p>
+        <p>내보내면 이 참여자가 선택한 시간도 함께 제외돼요</p>
       </ConfirmDialog>
     </section>
   );

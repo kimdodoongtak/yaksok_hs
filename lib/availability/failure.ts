@@ -86,8 +86,7 @@ export function classifySubmitFailure(failure: Failure): SubmitAction {
 // 안내 문구
 export const NOTICES = {
   changedElsewhere: "다른 곳에서 내용이 바뀌었어요. 최신 내용으로 다시 그렸어요.",
-  conflict:
-    "다른 기기에서 먼저 저장한 내용이 있어요. 최신 내용으로 바꿨으니 확인 후 다시 제출해 주세요.",
+  conflict: "다른 기기에서 먼저 수정한 내역이 있어요. 최신 내용을 확인한 뒤 다시 제출해 주세요",
   dropped: "범위 밖 시간은 제외하고 저장했어요.",
   submitted: "제출했어요.",
   closedUnsaved: "응답이 마감되어 제출하지 않은 입력은 저장되지 않았어요.",

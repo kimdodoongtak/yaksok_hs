@@ -18,6 +18,7 @@ function row(overrides: Partial<PromiseViewRow> = {}): PromiseViewRow {
     durationMinutes: 60,
     votingDeadlineAt: at("2026-11-19T18:00:00+09:00"),
     confirmedStartAt: null,
+    confirmedEndAt: null,
     ...overrides,
   };
 }
@@ -147,6 +148,11 @@ describe("buildPromiseView (STATE-API-01 응답 조립)", () => {
         availableParticipantCount: 3,
         hostActionRequired: false,
       });
+    });
+
+    it("확정 끝 시각이 저장돼 있으면 그 값 (방장이 최소 시간보다 길게 고른 구간)", () => {
+      const long = { ...confirmed, confirmedEndAt: at("2026-11-21T01:30:00+09:00") };
+      expect(view(long, { count: 3 }).currentConfirmation?.endAt).toBe("2026-11-21T01:30:00+09:00");
     });
 
     it("promiseStatus는 confirmed (마감이 지났어도)", () => {

@@ -4,6 +4,7 @@ import {
   computeCandidates,
   countAvailableParticipants,
   validateCandidateStart,
+  validateCandidateWindow,
   type CandidateParticipant,
   type CandidateSettings,
 } from "./candidates";
@@ -785,10 +786,76 @@ describe("computeCandidateSpans (약속행: 최소 시간보다 긴 연속 가�
 
   it("묶은 후보의 모든 시작점은 확정 재검증(validateCandidateStart)을 통과한다", () => {
     const both = slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00");
-    const input = { settings: settings(), participants: [person(both), person(both)], now: BEFORE_RANGE };
+    const input = {
+      settings: settings(),
+      participants: [person(both), person(both)],
+      now: BEFORE_RANGE,
+    };
     const [span] = computeCandidateSpans(input);
     for (let t = span.startAt.getTime(); t <= span.latestStartAt.getTime(); t += 30 * 60_000) {
       expect(validateCandidateStart({ ...input, startAt: new Date(t) }).ok).toBe(true);
     }
+  });
+});
+
+describe("validateCandidateWindow (약속행: 방장이 이어진 후보 폭 안에서 시작·끝을 골라 확정)", () => {
+  const D = "2026-11-10";
+  // 두 사람 모두 9:00~11:30 가능, 최소 1시간, 하루 9:00~12:00
+  const both = slotsOn(D, "09:00", "09:30", "10:00", "10:30", "11:00");
+  const input = {
+    settings: settings(),
+    participants: [person(both), person(both)],
+    now: BEFORE_RANGE,
+  };
+  const t = (time: string) => at(`${D}T${time}:00+09:00`);
+  const win = (start: string, end: string, over: Partial<typeof input> = {}) =>
+    validateCandidateWindow({ ...input, ...over, startAt: t(start), endAt: t(end) });
+
+  it("이어진 구간 전체(최소 시간보다 길게)를 그대로 확정할 수 있다", () => {
+    expect(win("09:00", "11:30")).toEqual({
+      ok: true,
+      candidate: { startAt: t("09:00"), endAt: t("11:30"), availableParticipantCount: 2 },
+    });
+  });
+
+  it("그 안에서 시작·끝을 줄인 구간도 된다", () => {
+    expect(win("09:30", "11:00")).toMatchObject({ ok: true, candidate: { endAt: t("11:00") } });
+  });
+
+  it("최소 시간보다 짧으면 too_short", () => {
+    expect(win("09:00", "09:30")).toEqual({ ok: false, reason: "too_short" });
+  });
+
+  it("끝이 30분 경계가 아니면 not_slot_boundary", () => {
+    expect(
+      validateCandidateWindow({ ...input, startAt: t("09:00"), endAt: at(`${D}T10:15:00+09:00`) }),
+    ).toEqual({ ok: false, reason: "not_slot_boundary" });
+  });
+
+  it("끝이 하루 범위를 넘으면 out_of_daily_range", () => {
+    expect(win("10:30", "12:00", { settings: settings({ dailyEndMinute: 11 * 60 + 30 }) })).toEqual(
+      { ok: false, reason: "out_of_daily_range" },
+    );
+  });
+
+  it("구간 끝까지 함께 가능한 사람이 2명 미만이면 too_few_participants", () => {
+    expect(win("09:00", "12:00")).toEqual({ ok: false, reason: "too_few_participants" });
+  });
+
+  it("인원은 구간 내내 함께 가능한 사람: 앞부분만 되는 사람은 빠진다", () => {
+    const short = person(slotsOn(D, "09:00", "09:30"));
+    expect(
+      win("09:00", "11:30", { participants: [person(both), person(both), short] }),
+    ).toMatchObject({ ok: true, candidate: { availableParticipantCount: 2 } });
+  });
+
+  it("시작 판정은 validateCandidateStart와 같다 (지난 시각은 not_future)", () => {
+    expect(win("09:00", "11:30", { now: t("09:00") })).toEqual({ ok: false, reason: "not_future" });
+  });
+
+  it("끝을 주지 않으면 시작 + 최소 시간 (예전 확정과 같은 결과)", () => {
+    expect(validateCandidateWindow({ ...input, startAt: t("10:00") })).toEqual(
+      validateCandidateStart({ ...input, startAt: t("10:00") }),
+    );
   });
 });

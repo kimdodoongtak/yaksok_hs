@@ -69,7 +69,12 @@ export async function reopenPromise(
     // 새 설정·마감·collecting 저장, 확정 해제 (처리 순서 3·8)
     await tx.promise.update({
       where: { id: auth.promise.id },
-      data: { ...settingsColumns(settings), status: "collecting", confirmedStartAt: null },
+      data: {
+        ...settingsColumns(settings),
+        status: "collecting",
+        confirmedStartAt: null,
+        confirmedEndAt: null,
+      },
       select: { id: true },
     });
 

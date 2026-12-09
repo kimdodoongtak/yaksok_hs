@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
-import { Button, Card, FIELD, FieldError } from "@/components/common/ui";
+import { Button, FIELD, FieldError } from "@/components/common/ui";
 import { callApi } from "@/components/create-promise/api";
 import { validateNickname } from "@/lib/member/nickname";
+import { PinBoxes } from "@/components/common/pin-boxes";
 import { JourneyProgress, type JourneyStage } from "@/components/common/journey";
 import {
   classifyLoginFailure,
@@ -27,13 +28,13 @@ const INPUT = FIELD;
 const TEXT: Record<AuthMode, { title: string; intro: string; submit: string; pending: string }> = {
   register: {
     title: "약속에 참여해 볼까요",
-    intro: "닉네임과 PIN을 정하면 바로 참여할 수 있어요. 약속 내용은 참여한 뒤에 보여요.",
+    intro: "닉네임과 PIN 입력 후 바로 참여",
     submit: "참여하고 시간 선택하기",
     pending: "참여하는 중…",
   },
   login: {
     title: "다시 로그인하기",
-    intro: "처음 참여할 때 쓴 닉네임과 PIN을 입력해 주세요.",
+    intro: "처음 쓴 닉네임·PIN으로 재접속",
     submit: "로그인",
     pending: "확인하는 중…",
   },
@@ -154,19 +155,49 @@ export function ParticipantAuthCard(props: {
     else apply(resolved);
   }
 
+  // 약속행 배치 (사용자 선택 C, 방장 등록과 같음): 진행 단계·제목·설명은 바탕 위 → 「처음 참여 | 다시 로그인」 탭 → 흰 입력 카드
+  // PIN은 네 칸 상자로 보이지만 실제 입력란은 #pin 하나다(붙여넣기·지우기·E2E 그대로)
   return (
-    <Card center>
-      {props.stage !== undefined && (
-        <div className="mb-7">
-          <JourneyProgress stage={props.stage} />
-        </div>
-      )}
-      <h1 className="text-[25px] leading-snug">{props.title ?? text.title}</h1>
+    <div className="mx-auto max-w-card sm:mt-4">
+      {props.stage !== undefined && <JourneyProgress stage={props.stage} />}
+      <h1 className={`text-2xl leading-snug ${props.stage !== undefined ? "mt-7" : ""}`}>
+        {props.title ?? text.title}
+      </h1>
       <p className="mt-3 text-sm leading-6 text-sub">{props.intro ?? text.intro}</p>
 
-      <form onSubmit={submit} noValidate className="mt-6 space-y-5">
+      {props.allowRegister && (
+        <div className="mt-6 grid grid-cols-2 rounded-[14px] bg-muted p-1">
+          {(
+            [
+              ["register", "처음 참여"],
+              ["login", "다시 로그인"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              disabled={pending}
+              onClick={() => mode !== value && switchMode(value, "")}
+              className={`h-10 rounded-[10px] text-sm font-bold transition-colors ${
+                mode === value
+                  ? "bg-paper text-text shadow-[0_1px_4px_rgb(31_43_67/0.1)]"
+                  : "text-sub hover:text-text"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <form
+        onSubmit={submit}
+        noValidate
+        className={`${props.allowRegister ? "mt-3" : "mt-6"} space-y-5 rounded-card border border-line/50 bg-paper p-6 shadow-card`}
+      >
         <div>
-          <label htmlFor="nickname" className="mb-2 block text-sm font-medium">
+          <label htmlFor="nickname" className="mb-2 block text-sm font-bold">
             닉네임
           </label>
           <input
@@ -174,7 +205,7 @@ export function ParticipantAuthCard(props: {
             className={INPUT}
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder="닉네임을 입력하세요"
+            placeholder="닉네임을 입력해 주세요"
             autoComplete="off"
             aria-invalid={errors.nickname || takenNotice ? true : undefined}
             aria-describedby={
@@ -197,32 +228,24 @@ export function ParticipantAuthCard(props: {
           )}
         </div>
         <div>
-          <label htmlFor="pin" className="mb-2 block text-sm font-medium">
-            내 응답 수정용 PIN (숫자 4자리)
+          <label htmlFor="pin" className="mb-2 block text-sm font-bold">
+            PIN (숫자 4자리)
           </label>
-          <input
-            id="pin"
-            className={`${INPUT} !text-lg tracking-[0.4em]`}
-            type="password"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={4}
-            autoComplete="off"
+          <PinBoxes
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder="••••"
-            aria-invalid={errors.pin ? true : undefined}
-            aria-describedby={errors.pin ? "pin-error" : "pin-hint"}
+            onChange={setPin}
+            invalid={!!errors.pin}
+            describedBy={errors.pin ? "pin-error" : "pin-hint"}
           />
           <FieldError id="pin-error" message={errors.pin} />
           {mode === "register" && (
             <p id="pin-hint" className="mt-2 text-sm text-sub">
-              다시 방문할 때 같은 닉네임과 PIN으로 응답을 수정해요.
+              다음에 들어올 때 같은 닉네임·PIN을 써요
             </p>
           )}
         </div>
 
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" className="!mt-6 h-12 text-[15px]" disabled={pending}>
           {pending ? text.pending : text.submit}
         </Button>
         {formError && (
@@ -232,24 +255,11 @@ export function ParticipantAuthCard(props: {
         )}
       </form>
 
-      {/* 05-2: 로그인·참여 전환은 전체 폭 보조 버튼(Figma 05 "이미 참여했어요 · 내 응답 찾기") */}
-      <div className="mt-4 space-y-3">
-        {props.allowRegister && mode === "register" && (
-          <Button variant="secondary" disabled={pending} onClick={() => switchMode("login", "")}>
-            이미 참여했어요 · 다시 로그인
-          </Button>
-        )}
-        {props.allowRegister && mode === "login" && (
-          <Button variant="secondary" disabled={pending} onClick={() => switchMode("register", "")}>
-            처음이에요 · 참여하기
-          </Button>
-        )}
-        {props.onBack && (
-          <Button variant="secondary" disabled={pending} onClick={props.onBack}>
-            돌아가기
-          </Button>
-        )}
-      </div>
-    </Card>
+      {props.onBack && (
+        <Button variant="ghost" className="mt-3" disabled={pending} onClick={props.onBack}>
+          돌아가기
+        </Button>
+      )}
+    </div>
   );
 }

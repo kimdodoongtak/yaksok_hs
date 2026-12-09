@@ -34,7 +34,8 @@ export type CandidateRejection =
   | "not_slot_boundary"
   | "out_of_date_range"
   | "out_of_daily_range"
-  | "too_few_participants";
+  | "too_few_participants"
+  | "too_short"; // 약속행: 방장이 고른 끝이 시작 + 최소 시간보다 이르다
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -141,6 +142,40 @@ export function validateCandidateStart(input: {
   startAt: Date;
 }): CandidateVerdict {
   return evaluateStart(candidateContext(input), input.startAt.getTime());
+}
+
+// 약속행: 방장이 이어진 후보 폭 안에서 시작·끝을 골라 확정한다(최소 시간보다 길게 가능). 끝이 없으면 validateCandidateStart와 같다
+// 1. 시작은 evaluateStart로 판정(미래·30분 경계·날짜 범위·하루 범위·첫 최소 시간 구간 2명 이상)
+// 2. 끝은 30분 경계, 시작 + 최소 시간 이상, 같은 날 하루 범위 끝 이하
+// 3. 구간 내내 함께 가능한 사람(교집합)이 2명 이상. 그 인원이 후보 인원이다
+export function validateCandidateWindow(input: {
+  settings: CandidateSettings;
+  participants: readonly CandidateParticipant[];
+  now: Date;
+  startAt: Date;
+  endAt?: Date | null;
+}): CandidateVerdict {
+  const context = candidateContext(input);
+  const start = input.startAt.getTime();
+  const first = evaluateStart(context, start);
+  if (!first.ok || !input.endAt) return first;
+
+  const end = input.endAt.getTime();
+  if (!Number.isSafeInteger(end) || end % SLOT_MS !== 0) {
+    return { ok: false, reason: "not_slot_boundary" };
+  }
+  const { settings } = context;
+  if (end - start < settings.durationMinutes * MINUTE_MS) return { ok: false, reason: "too_short" };
+  const day = Math.floor((start + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS - SEOUL_OFFSET_MS;
+  if ((end - day) / MINUTE_MS > settings.dailyEndMinute) {
+    return { ok: false, reason: "out_of_daily_range" };
+  }
+  const count = countCommon(context.index, start, (end - start) / SLOT_MS);
+  if (count < MIN_CANDIDATE_PARTICIPANTS) return { ok: false, reason: "too_few_participants" };
+  return {
+    ok: true,
+    candidate: { startAt: new Date(start), endAt: new Date(end), availableParticipantCount: count },
+  };
 }
 
 type CandidateContext = {

@@ -163,6 +163,7 @@ test("나가기 응답 유실 → 다시 누르면 401 → 같은 나감 처리"
   const m = P.members[0];
   const { page } = await app.open(P, m.token, "참여자");
   await expectInputScreen(page, m.nickname);
+  await showDay(page, seoulDate(3)); // 한 주씩 넘기므로 그날이 든 주를 띄운다
   await dayToggle(page, seoulDate(3)).click();
   await expect.poll(async () => (await keys(page, P)).length).toBe(1);
   // 첫 응답을 끊은 뒤 다시 누르기 전에 폴링이 401을 먼저 받아 화면을 바꾸지 않게 GET을 붙잡아 둔다
@@ -213,7 +214,9 @@ test("로그아웃: 이 기기만(다른 기기 유지) → 재로그인 → 모
   await dayToggle(d1.page, seoulDate(2)).click();
   await expect.poll(async () => (await keys(d1.page, P)).length).toBe(1);
   await openSide(d1.page);
-  await expect(mineOf(d1.page).getByText("닉네임과 PIN으로 다시 로그인할 수 있어요")).toBeVisible();
+  await expect(
+    mineOf(d1.page).getByText("로그아웃 시 이미 제출한 시간은 유지되지만"),
+  ).toBeVisible();
 
   await test.step("이 기기에서 로그아웃", async () => {
     let logoutUrl: string | null = null;
@@ -279,7 +282,7 @@ test("로그아웃: 이 기기만(다른 기기 유지) → 재로그인 → 모
     expect(allCalls).toBe(1);
     expect(await sessionCount(m.id)).toBe(0);
     await otherOut;
-    await d2.page.getByRole("button", { name: "이미 참여했어요 · 다시 로그인" }).click();
+    await d2.page.getByRole("button", { name: "다시 로그인", exact: true }).click();
     await fillAuth(d2.page, m.nickname, "2468", "로그인");
     await expectInputScreen(d2.page, m.nickname);
     expect(await sessionCount(m.id, true)).toBe(1);

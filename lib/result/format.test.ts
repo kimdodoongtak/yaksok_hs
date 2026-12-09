@@ -5,7 +5,9 @@ import {
   inviteUrl,
   isAvailableThroughout,
   candidatePeople,
+  durationText,
   spanStarts,
+  spanEnds,
   type CandidateItem,
 } from "./format";
 
@@ -206,5 +208,43 @@ describe("candidatePeople (약속행: 후보 목록에 가능한 사람 명단)"
     });
     // 소요 2시간 → 09:00~11:00 내내: 방장·민지
     expect(list.map((p) => p.nickname)).toEqual(["방장", "민지"]);
+  });
+});
+
+describe("spanEnds (약속행: 시작을 정했을 때 고를 수 있는 끝)", () => {
+  // 9:00~12:00 연속 후보, 최소 2시간(가장 늦은 시작 10:00)
+  const span: CandidateItem = {
+    startAt: "2026-11-11T09:00:00+09:00",
+    endAt: "2026-11-11T12:00:00+09:00",
+    latestStartAt: "2026-11-11T10:00:00+09:00",
+    availableParticipantCount: 3,
+  };
+  it("시작 + 최소 시간 ~ 후보 끝을 30분씩", () => {
+    expect(spanEnds(span, "2026-11-11T09:00:00+09:00")).toEqual([
+      "2026-11-11T11:00:00+09:00",
+      "2026-11-11T11:30:00+09:00",
+      "2026-11-11T12:00:00+09:00",
+    ]);
+  });
+  it("가장 늦은 시작이면 끝은 후보 끝 하나", () => {
+    expect(spanEnds(span, "2026-11-11T10:00:00+09:00")).toEqual(["2026-11-11T12:00:00+09:00"]);
+  });
+  it("latestStartAt이 없으면 후보 끝 하나", () => {
+    const one = { ...span, latestStartAt: undefined };
+    expect(spanEnds(one, one.startAt)).toEqual([one.endAt]);
+  });
+});
+
+describe("durationText (약속행 소요 시간 글자)", () => {
+  it("시간과 분을 함께 쓴다", () => {
+    expect(durationText("2026-12-11T09:30:00+09:00", "2026-12-11T12:00:00+09:00")).toBe(
+      "2시간 30분",
+    );
+  });
+  it("딱 떨어지면 분을 생략한다", () => {
+    expect(durationText("2026-12-11T09:30:00+09:00", "2026-12-11T11:30:00+09:00")).toBe("2시간");
+  });
+  it("1시간 미만이면 분만 쓴다", () => {
+    expect(durationText("2026-12-11T09:30:00+09:00", "2026-12-11T10:00:00+09:00")).toBe("30분");
   });
 });

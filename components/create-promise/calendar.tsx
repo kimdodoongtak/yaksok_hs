@@ -93,20 +93,20 @@ export function Calendar(props: {
           </span>
         ))}
         {cells.map((date, i) => {
-          if (!date) return <span key={`blank-${i}`} className="h-icon rounded-field bg-faint" />;
+          if (!date) return <span key={`blank-${i}`} className="h-icon" />;
           const selectable =
             isSelectableDate(date, today) &&
             (!maxDate || date <= maxDate) &&
             (!minDate || date >= minDate);
           const { isEdge, inRange } = state(date);
-          // Figma DayCell: 선택 #4063d8, 범위 #e6edff, 오늘 파란 테두리, 고를 수 없는 날짜 #f8f9fc 상자
+          // Figma DayCell: 선택 파랑, 범위 연파랑, 오늘 파란 테두리. 고를 수 없는 날짜는 상자 없이 흐린 글자(약속행: 눌러야 할 칸처럼 보이지 않게)
           const tone = isEdge
             ? "bg-blue text-white"
             : inRange
               ? "bg-blue-soft text-ink"
               : selectable
                 ? "hover:bg-faint"
-                : "bg-faint text-sub/50";
+                : "text-sub/35";
           const mark =
             marks && date === marks.start ? "시작" : marks && date === marks.end ? "종료" : null;
           const inPromise = !!marks && date > marks.start && date < marks.end;

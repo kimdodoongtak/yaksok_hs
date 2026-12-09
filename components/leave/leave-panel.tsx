@@ -103,7 +103,7 @@ export function LeaveControl({
             type="button"
             disabled={preparing || busy}
             onClick={() => void open()}
-            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-bold text-danger ring-1 ring-danger/25 transition-colors hover:bg-danger/5 active:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-sub transition-colors hover:bg-danger/5 hover:text-danger active:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >
             <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
               <path
@@ -196,9 +196,7 @@ export function SessionPanel({
     <section
       aria-label="내 참여"
       className={
-        side
-          ? "rounded-2xl bg-paper p-5 shadow-[0_2px_10px_rgb(31_43_67/0.05)]"
-          : `${PANEL} mt-8 p-4 @min-[40rem]:p-5`
+        side ? "rounded-card bg-paper p-5 shadow-card" : `${PANEL} mt-8 p-4 @min-[40rem]:p-5`
       }
     >
       {side ? (
@@ -218,8 +216,7 @@ export function SessionPanel({
         <>
           <h2 className="text-sm font-medium">내 참여</h2>
           <p className="mt-1 text-sm text-sub">
-            로그아웃해도 참여와 제출한 시간은 그대로예요. 닉네임과 PIN으로 다시 로그인할 수 있어요.
-            이 기기에서 제출하지 않은 입력은 지워져요.
+            로그아웃 시 이미 제출한 시간은 유지되지만, 제출하지 않은 내용은 사라져요
           </p>
         </>
       )}
@@ -260,8 +257,7 @@ export function SessionPanel({
             />
           </div>
           <p className="mt-2 text-[11px] leading-4 text-sub">
-            로그아웃해도 참여와 제출한 시간은 그대로예요. 닉네임과 PIN으로 다시 로그인할 수 있어요.
-            이 기기에서 제출하지 않은 입력은 지워져요.
+            로그아웃 시 이미 제출한 시간은 유지되지만, 제출하지 않은 내용은 사라져요
           </p>
         </div>
       ) : (
@@ -294,6 +290,7 @@ export function SessionPanel({
       )}
       <ConfirmDialog
         open={askAll}
+        icon="logout"
         title={LOGOUT_ALL_CONFIRM.title}
         confirmLabel={LOGOUT_ALL_CONFIRM.confirmLabel}
         busyLabel="로그아웃하는 중…"

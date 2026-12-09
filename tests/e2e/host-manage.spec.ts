@@ -21,10 +21,8 @@ import {
   dayLabel,
   dialogOf,
   expectInputScreen,
-  dayRange,
   deadlineButton,
   expectNoHScroll,
-  isMobile,
   localOf,
   menuOf,
   openList,
@@ -34,14 +32,24 @@ import {
   sideOf,
   rowNames,
   text,
-  showDay,
-  sameWeek,
-  weekRangeText,
 } from "./support/ui";
 import type { Page } from "@playwright/test";
 
-const dayCount = (page: Page) =>
-  page.getByRole("button", { name: /하루 전체 선택 또는 해제$/ }).count();
+// 날짜 칸 수. 휴대폰은 한 주(일~토)씩 보여서 첫 주로 돌아간 뒤 「다음 주」로 넘기며 모두 센다
+async function dayCount(page: Page) {
+  const days = page.getByRole("button", { name: /하루 전체 선택 또는 해제$/ });
+  const prev = page.getByRole("button", { name: "이전 주" }).filter({ visible: true });
+  const next = page.getByRole("button", { name: "다음 주" }).filter({ visible: true });
+  if ((await next.count()) === 0) return days.count();
+  await closeSide(page); // 열린 「약속 정보」 서랍이 넘기기 버튼을 가린다
+  while (await prev.isEnabled()) await prev.click();
+  let total = await days.count();
+  while (await next.isEnabled()) {
+    await next.click();
+    total += await days.count();
+  }
+  return total;
+}
 async function pickRange(page: Page, startYmd: string, endYmd: string) {
   const day = (ymd: string) =>
     menuOf(page).getByRole("button", { name: new RegExp(`^${dayLabel(ymd)}( 오늘)?$`) });
@@ -199,21 +207,8 @@ test("방장 메뉴·명단, 설정 변경(정원·마감·범위), 내보내기
     await expect(
       text(host.page, "모든 참여자의 제출이 해제되어 다시 제출해야 해요."),
     ).toBeVisible();
-    if (isMobile(mem.page)) {
-      // 휴대폰은 한 주(일~토)씩 넘긴다(약속행): 첫 주에 든 날 + 다음 주에 나머지 = 5일
-      const days = [1, 2, 3, 4, 5].map((i) => seoulDate(i));
-      const inFirst = days.filter((d) => sameWeek(d, days[0])).length;
-      await expect(dayRange(mem.page)).toHaveText(weekRangeText(days[0]), { timeout: 15_000 });
-      await expect.poll(() => dayCount(mem.page), { timeout: 15_000 }).toBe(inFirst);
-      await closeSide(mem.page); // 명단 확인 때 연 서랍을 닫는다
-      if (inFirst < 5) {
-        await showDay(mem.page, days[4]);
-        await expect(dayRange(mem.page)).toHaveText(weekRangeText(days[4]));
-        await expect.poll(() => dayCount(mem.page)).toBe(5 - inFirst);
-      }
-    } else {
-      await expect.poll(() => dayCount(mem.page), { timeout: 15_000 }).toBe(5);
-    }
+    // 한 주(일~토)씩 넘기므로(폰·넓은 화면 모두) dayCount가 주를 넘기며 날짜 칸을 모두 센다
+    await expect.poll(() => dayCount(mem.page), { timeout: 15_000 }).toBe(5);
     await expectNoHScroll(mem.page);
   });
 

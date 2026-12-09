@@ -21,6 +21,7 @@ export type PromiseViewRow = {
   durationMinutes: number | null;
   votingDeadlineAt: Date | null;
   confirmedStartAt: Date | null;
+  confirmedEndAt: Date | null; // 약속행: 방장이 고른 확정 끝. 없으면(예전 확정) 시작 + 소요 시간
 };
 
 export type PromiseViewBody = {
@@ -118,8 +119,10 @@ function buildConfirmation(input: {
   const startMs = promise.confirmedStartAt.getTime();
   return {
     startAt: toSeoulIsoString(promise.confirmedStartAt),
-    // 종료는 저장하지 않는다. 현재 소요 시간으로 계산한다
-    endAt: toSeoulIsoString(new Date(startMs + promise.durationMinutes * MINUTE_MS)),
+    // 저장된 끝(약속행)이 있으면 그 값, 없으면 현재 소요 시간으로 계산한다
+    endAt: toSeoulIsoString(
+      promise.confirmedEndAt ?? new Date(startMs + promise.durationMinutes * MINUTE_MS),
+    ),
     availableParticipantCount: count,
     // 방장에게만 재조율·취소 안내. 확정 상태와 confirmed_start_at은 바꾸지 않는다 (STATE-API-01 처리 순서 6)
     hostActionRequired: input.requesterRole === "host" && count < MIN_CANDIDATE_PARTICIPANTS,

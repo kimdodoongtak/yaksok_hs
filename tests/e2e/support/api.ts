@@ -109,6 +109,12 @@ export const seoulDate = (offsetDays: number) =>
 export const slotAt = (offsetDays: number, hhmm: string) =>
   `${seoulDate(offsetDays)}T${hhmm}:00+09:00`;
 export const slotMs = (offsetDays: number, hhmm: string) => Date.parse(slotAt(offsetDays, hhmm));
+// 휴대폰 시간표는 일~토 한 주씩 넘긴다. 이틀에 걸친 끌기처럼 두 날이 한 화면에 있어야 하는 검사는
+// min 이상에서 다음 날과 같은 주인(토요일이 아닌) 첫 오프셋을 쓴다(실행 요일과 무관하게)
+export function pairDay(min = 2): number {
+  const isSaturday = (o: number) => new Date(`${seoulDate(o)}T00:00:00Z`).getUTCDay() === 6;
+  return isSaturday(min) ? min + 1 : min;
+}
 
 let seq = 0;
 const suffix = Math.random().toString(36).slice(2, 5);

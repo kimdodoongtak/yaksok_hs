@@ -49,6 +49,9 @@ async function handle(
   if (input.kind === "invalid_start_at") {
     return validationFailed("startAt", "확정 시작 시각을 확인해 주세요.");
   }
+  if (input.kind === "invalid_end_at") {
+    return validationFailed("endAt", "확정 끝 시각을 확인해 주세요.");
+  }
 
   try {
     const auth = await authenticatePromiseSession(request, promiseId);
@@ -59,7 +62,7 @@ async function handle(
     if (auth.kind === "forbidden") return forbidden();
 
     // 여기부터는 세션 인증에 성공했으므로 모든 응답에 쿠키를 다시 보낸다
-    const result = await confirmSchedule(auth, input.startAt);
+    const result = await confirmSchedule(auth, input.startAt, input.endAt);
     const reply = (response: Response) => withSessionCookie(response, auth, result.session);
     switch (result.kind) {
       case "not_found":

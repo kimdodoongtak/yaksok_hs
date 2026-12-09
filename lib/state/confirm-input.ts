@@ -1,6 +1,6 @@
 import { isCalendarDate } from "@/lib/time/seoul";
 
-// STATE-API-05 본문 { startAt } 파싱. 브라우저에서도 import할 수 있는 순수 함수다
+// STATE-API-05 본문 { startAt, endAt? } 파싱. endAt은 약속행 확장(방장이 이어진 후보 폭 안에서 끝도 고름). 없으면 null. 브라우저에서도 import할 수 있는 순수 함수다
 // startAt은 오프셋 포함 ISO 8601이고 절대 시각으로 다룬다 — +09:00·Z·다른 오프셋이라도 같은 시각이면 같은 후보다
 // 받는 표기: YYYY-MM-DDTHH:MM[:SS[.f{1,3}]] + (Z | ±HH:MM). 대문자 T·Z, 실제 달력 날짜, 오프셋 ±14:00 이내
 // 30분 경계·미래·범위는 여기서 보지 않는다(후보 판정 422 INVALID_CONFIRMATION_CANDIDATE 몫)
@@ -10,7 +10,8 @@ const START_AT_PATTERN =
 export type ConfirmationInput =
   | { kind: "invalid_request" } // 400: JSON 객체가 아님·startAt 없음·문자열 아님
   | { kind: "invalid_start_at" } // 422 VALIDATION_FAILED(field startAt): 날짜·시간 형식 오류
-  | { kind: "ok"; startAt: Date };
+  | { kind: "invalid_end_at" } // 422 VALIDATION_FAILED(field endAt): 날짜·시간 형식 오류
+  | { kind: "ok"; startAt: Date; endAt: Date | null };
 
 export function parseConfirmationBody(body: unknown): ConfirmationInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -18,8 +19,13 @@ export function parseConfirmationBody(body: unknown): ConfirmationInput {
   }
   const value = (body as Record<string, unknown>).startAt;
   if (typeof value !== "string") return { kind: "invalid_request" };
+  const end = (body as Record<string, unknown>).endAt;
+  if (end !== undefined && typeof end !== "string") return { kind: "invalid_request" };
   const startAt = parseOffsetDateTime(value);
-  return startAt ? { kind: "ok", startAt } : { kind: "invalid_start_at" };
+  if (!startAt) return { kind: "invalid_start_at" };
+  if (end === undefined) return { kind: "ok", startAt, endAt: null };
+  const endAt = parseOffsetDateTime(end);
+  return endAt ? { kind: "ok", startAt, endAt } : { kind: "invalid_end_at" };
 }
 
 export function parseOffsetDateTime(value: string): Date | null {

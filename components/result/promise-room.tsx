@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import useSWR from "swr";
 import { AvailabilityBoard } from "@/components/availability/availability-board";
 import { useHeaderIdentity } from "@/components/common/identity";
-import { Button, Notice } from "@/components/common/ui";
+import { Button } from "@/components/common/ui";
+import { FloatingToast, useOfflineToast, useToast } from "@/components/common/toast";
 import { callApi, type MyParticipation } from "@/components/create-promise/api";
 import { SessionPanel } from "@/components/leave/leave-panel";
 import { HostMenu } from "@/components/manage/host-menu";
@@ -55,7 +56,7 @@ import {
 //   후임 방장 화면에 방장 메뉴를 띄운다(/me를 따로 폴링하지 않는다 — R-34)
 
 const POLL_MS = 5000;
-const FORBIDDEN_NOTICE = "방장 권한이 없어 요청하지 못했어요. 최신 정보로 다시 불러왔어요.";
+const FORBIDDEN_NOTICE = "방장만 사용할 수 있는 기능이에요. 최신 화면으로 업데이트했어요";
 
 export function PromiseRoom({
   promiseId,
@@ -81,9 +82,9 @@ export function PromiseRoom({
   useHeaderIdentity({ nickname: me.nickname, role: me.role });
   const [detail, setDetail] = useState<RoomDetail | null>(null);
   const [settings, setSettings] = useState<PromiseSettings | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  // 저장·권한·연결 안내는 잠깐 떴다가 저절로 사라지는 알림으로 (약속행)
+  const { toast, show: showToast, clear: clearToast } = useToast();
   const [offline, setOffline] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [showEveryone, setShowEveryone] = useState(false);
   // 시간표 ★ 칸에서 방장이 고른 후보 → 후보 패널이 확정 창을 연다
   const [gridPick, setGridPick] = useState<(GridConfirmPick & { n: number }) | null>(null);
@@ -203,14 +204,14 @@ export function PromiseRoom({
       const result = await callApi<MyParticipation>(promisePath(promiseId, "/me"));
       roleCheckRef.current = false;
       if (result.ok) {
-        if (!wasHost && result.data.role === "host") setSaved(PROMOTED_NOTICE);
+        if (!wasHost && result.data.role === "host") showToast(PROMOTED_NOTICE);
         setMe(result.data);
         return;
       }
       // /me 실패 분기는 명단 조회와 같다(401·취소·약속 없음·다른 약속 세션 → 링크 재조회, 그 외 다음 명단에서 다시)
       if (classifyListFailure(result).kind === "relink") onRelink();
     })();
-  }, [list, me, promiseId, onRelink]);
+  }, [list, me, promiseId, onRelink, showToast]);
 
   // 나가기 확인 문구: 방장은 명단을 새로 조회해 승계 대상을 고른다. 실패하면 마지막 명단(없으면 일반 문구)
   const listRef = useRef(list);
@@ -236,9 +237,9 @@ export function PromiseRoom({
       return;
     }
     setMe(result.data);
-    setNotice(FORBIDDEN_NOTICE);
+    showToast(FORBIDDEN_NOTICE, "attention");
     refetchStatus();
-  }, [promiseId, onRelink, refetchStatus]);
+  }, [promiseId, onRelink, refetchStatus, showToast]);
 
   const onAction = useCallback(
     (action: RoomAction) => {
@@ -269,7 +270,7 @@ export function PromiseRoom({
           onRelink();
           return;
         case "refetch":
-          setNotice(action.notice);
+          showToast(action.notice, "attention");
           refetchStatus();
           void mutateList();
           return;
@@ -287,14 +288,13 @@ export function PromiseRoom({
           return;
       }
     },
-    [onRelink, refetchStatus, mutateList, refetchMe],
+    [onRelink, refetchStatus, mutateList, refetchMe, showToast],
   );
 
   // 설정 변경·재조율 200. 재조율은 서버가 collecting을 돌려줬으므로 바로 시간 입력 화면으로 바꾸고 상태 조회로 맞춘다
   const onSaved = useCallback(
     (message: string, promiseStatus: string) => {
-      setSaved(message);
-      setNotice(null);
+      showToast(message);
       lastWriteRef.current = performance.now();
       setDetail((current) =>
         current && promiseStatus === "collecting"
@@ -304,7 +304,7 @@ export function PromiseRoom({
       void mutate();
       void mutateList();
     },
-    [mutate, mutateList],
+    [mutate, mutateList, showToast],
   );
 
   // 내보내기 200(이미 내보낸 대상 포함): 명단과 상태를 다시 조회한다
@@ -328,22 +328,10 @@ export function PromiseRoom({
     if (view.kind === "relink") onRelink();
   }, [view.kind, onRelink]);
 
+  // 시간 입력 화면은 시간표가 연결 안내를 직접 띄운다(같은 안내 두 번 방지). 바닥 막대가 있어 그 위로 올린다
+  useOfflineToast(view.kind === "input" ? false : offline, showToast);
   const banner = (
-    <div aria-live="polite" className="mx-auto mb-4 max-w-page space-y-2 empty:hidden">
-      {saved && (
-        <Notice tone="info" closeLabel="저장 안내 닫기" onClose={() => setSaved(null)}>
-          {saved}
-        </Notice>
-      )}
-      {notice && (
-        <Notice tone="attention" onClose={() => setNotice(null)}>
-          {notice}
-        </Notice>
-      )}
-      {offline && (
-        <Notice tone="attention">연결이 불안정해요. 다시 연결되면 자동으로 갱신돼요.</Notice>
-      )}
-    </div>
+    <FloatingToast toast={toast} onClose={clearToast} lifted={view.kind === "input"} />
   );
 
   // 화면 위쪽: 방장 메뉴(현재 방장만) → 참여자 명단(모두). 내보내기는 방장·모집 중(마감 전)만
@@ -351,7 +339,8 @@ export function PromiseRoom({
   // 약속행 진행 단계: 시간 입력 = 모집, 후보 = 마감, 결과 = 확정 (화면 분기는 그대로, 보여 주기만)
   const stage = view.kind === "result" ? 3 : view.kind === "candidates" ? 2 : 1;
   const journey = (
-    <div className="mx-auto mb-6 max-w-card">
+    // 넓은 화면(사이드바)은 진행 단계를 사이드바 맨 위 카드로 옮긴다(사용자 선택 C). 여기는 좁은 화면만
+    <div className="mx-auto mb-6 max-w-card lg:hidden">
       <JourneyProgress stage={stage} />
     </div>
   );
@@ -365,6 +354,9 @@ export function PromiseRoom({
           subtitle={`${me.nickname} · ${me.role === "host" ? "방장" : "참여자"}`}
           side={
             <>
+              <div className="hidden rounded-card border border-line/50 bg-paper px-2 pt-4 pb-3 shadow-card lg:block">
+                <JourneyProgress stage={stage} />
+              </div>
               {settings && (
                 <ScheduleCard settings={settings} statusLabel={statusLabel}>
                   {manager && detail && (
@@ -439,7 +431,7 @@ export function PromiseRoom({
             extraTab={{
               label: "후보 목록",
               hint: view.canConfirm
-                ? "★ 추천 후보 5개 · 누르면 바로 확정할 수 있어요"
+                ? "원하는 시간대를 탭해 확정"
                 : "★ 추천 후보 5개 · 방장이 확정할 때까지 기다려 주세요",
               panel: (
                 <CandidatesPanel
@@ -461,6 +453,7 @@ export function PromiseRoom({
           {/* 휴대폰 ☰(약속 정보 서랍): 결과 화면은 시간표가 접혀 있어 탭 줄 대신 여기 둔다 */}
           <SideToggleRow />
           <ResultPanel
+            promiseId={promiseId}
             confirmation={view.confirmation}
             showHostWarning={view.showHostWarning}
             inviteToken={inviteToken}

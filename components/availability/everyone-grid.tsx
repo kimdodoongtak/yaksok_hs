@@ -269,7 +269,7 @@ export function EveryoneGrid({
                   });
                   setPicked(null);
                 }}
-                className="mt-2.5 w-full rounded-[10px] bg-blue px-3 py-2 text-sm font-bold text-white"
+                className="mt-2.5 w-full rounded-control bg-blue px-3 py-2 text-sm font-bold text-white"
               >
                 이 시간으로 확정
               </button>

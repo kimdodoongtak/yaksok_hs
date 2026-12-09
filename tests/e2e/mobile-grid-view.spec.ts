@@ -3,7 +3,7 @@
 // 터치 흉내 방식은 mobile-drag.spec.ts와 같다(webkit 모바일 = 합성 PointerEvent, chromium = CDP 실제 터치)
 import { devices, type Page } from "@playwright/test";
 import { test, expect } from "./support/fixtures";
-import { as, seoulDate, slotAt, slotMs, type Seed } from "./support/api";
+import { as, pairDay, seoulDate, slotAt, slotMs, type Seed } from "./support/api";
 import { db } from "./support/db";
 import {
   dayRange,
@@ -121,7 +121,7 @@ test("휴대폰: 처음 열면 오늘(지나지 않은 첫 날)이 든 주", asy
     await expect(visibleButton(page, "다음 주")).toBeEnabled();
 });
 
-test("휴대폰: 표시 단위 30분·1시간·2시간 — n/m 표시, 묶은 칸 누름, 단위를 바꿔도 선택 그대로, 기기에 기억", async ({
+test("휴대폰: 표시 단위 30분·1시간·2시간 — 일부 선택 칸 표시, 묶은 칸 누름, 단위를 바꿔도 선택 그대로, 기기에 기억", async ({
   seed,
   app,
 }) => {
@@ -141,7 +141,7 @@ test("휴대폰: 표시 단위 30분·1시간·2시간 — n/m 표시, 묶은 �
   await expect(unitButton(page, "2시간")).toHaveAttribute("aria-pressed", "true");
   await expect(myCell(page, at9), "30분 칸 대신 묶은 칸").toHaveCount(0);
   const g = myGroup(page, at9);
-  await expect(g).toHaveText("2/4");
+  await expect(g, "일부 선택은 분수 대신 「일부」").toHaveText("일부");
   await expect(g).toHaveAttribute("aria-pressed", "mixed");
   await expect(g).toHaveAttribute("aria-label", /09:00–11:00, 4칸 중 2칸 선택$/);
   await expect(myGroup(page, slotMs(2, "21:00")), "끝에 남는 짧은 묶음").toHaveAttribute(
@@ -167,6 +167,7 @@ test("휴대폰: 표시 단위 30분·1시간·2시간 — n/m 표시, 묶은 �
   await myGroup(page, at9).tap();
   await expect(myGroup(page, at9)).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => selectedCount(page)).toBe(0);
+  await showDay(page, seoulDate(3)); // 휴대폰은 한 주씩 넘긴다
   await myGroup(page, slotMs(3, "11:00")).tap();
   await expect.poll(() => selectedCount(page)).toBe(4);
 
@@ -174,6 +175,7 @@ test("휴대폰: 표시 단위 30분·1시간·2시간 — n/m 표시, 묶은 �
   await page.reload();
   await expectInputScreen(page, P.hostNick);
   await expect(unitButton(page, "2시간")).toHaveAttribute("aria-pressed", "true");
+  await showDay(page, seoulDate(3));
   await expect(myGroup(page, slotMs(3, "11:00"))).toHaveAttribute("aria-pressed", "true");
   expect(await pressedCells(page)).toBe(1);
 });
@@ -189,8 +191,10 @@ test("휴대폰: 묶은 칸 단위로 끌기(드래그로 선택) — 사각형�
   await unitButton(page, "2시간").tap();
   await modeButton(page).tap();
   await expect(modeButton(page)).toHaveAttribute("aria-pressed", "true");
-  const from = myGroup(page, slotMs(2, "09:00"));
-  const to = myGroup(page, slotMs(3, "11:00"));
+  const d = pairDay(); // 이틀이 한 주(한 화면)에 있게
+  await showDay(page, seoulDate(d));
+  const from = myGroup(page, slotMs(d, "09:00"));
+  const to = myGroup(page, slotMs(d + 1, "11:00"));
   await syntheticTouchDrag(from, to);
   // 2일 × 2시간 묶음 2개 = 30분 칸 16개
   await expect.poll(() => selectedCount(page)).toBe(16);
@@ -208,14 +212,17 @@ test("휴대폰: 날짜 머리글 하루 토글 → 「되돌리기」 알림(�
   const P = await seed.collecting({ members: 0, settings: WEEK });
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
-  const one = slotMs(3, "10:00");
+  // 하루 토글할 날(d + 1)과 다른 날(d)이 한 주(한 화면)에 있게
+  const d = pairDay();
+  await showDay(page, seoulDate(d));
+  const one = slotMs(d + 1, "10:00");
   await myCell(page, one).tap();
-  await myCell(page, slotMs(2, "12:00")).tap();
+  await myCell(page, slotMs(d, "12:00")).tap();
   await expect.poll(() => selectedCount(page)).toBe(2);
 
-  await dayToggle(page, seoulDate(3)).tap();
+  await dayToggle(page, seoulDate(d + 1)).tap();
   const toast = page.getByRole("status").filter({ hasText: "되돌리기" });
-  await expect(toast).toContainText(`${dayText(seoulDate(3))} 전체 선택됨`);
+  await expect(toast).toContainText(`${dayText(seoulDate(d + 1))} 전체 선택됨`);
   await expect.poll(() => selectedCount(page)).toBe(27); // 그날 26칸 + 다른 날 1칸
   await toast.getByRole("button", { name: "되돌리기" }).tap();
   await expect.poll(() => selectedCount(page)).toBe(2);
@@ -223,15 +230,15 @@ test("휴대폰: 날짜 머리글 하루 토글 → 「되돌리기」 알림(�
   await expect(toast).toHaveCount(0);
 
   // 건드리지 않으면 약 3초 뒤 저절로 닫힌다
-  await dayToggle(page, seoulDate(3)).tap();
+  await dayToggle(page, seoulDate(d + 1)).tap();
   await expect(toast).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(toast, "1.5초에는 아직 보임").toBeVisible();
   await expect(toast).toHaveCount(0, { timeout: 4000 });
   expect(await selectedCount(page), "닫혀도 하루 선택은 그대로").toBe(27);
 
-  await dayToggle(page, seoulDate(3)).tap();
-  await expect(toast).toContainText(`${dayText(seoulDate(3))} 전체 해제됨`);
+  await dayToggle(page, seoulDate(d + 1)).tap();
+  await expect(toast).toContainText(`${dayText(seoulDate(d + 1))} 전체 해제됨`);
   await expect.poll(() => selectedCount(page)).toBe(1);
 });
 
@@ -259,8 +266,8 @@ test("휴대폰: 칸 모양 안내는 「사용법」 안의 시간표 단계에
   const names = await guide
     .locator("[data-cell-key] > span")
     .evaluateAll((items) => items.map((el) => el.textContent?.trim()));
-  // 견본 글자(n/m·—) + 이름. 선택 견본의 체크는 SVG라 글자가 없다
-  expect(names).toEqual(["선택", "n/m일부", "—지난 시간", "선택 안 함"]);
+  // 견본 글자(—) + 이름. 선택 견본의 체크는 SVG, 일부 견본은 점선 테두리라 글자가 없다
+  expect(names).toEqual(["선택", "일부", "—지난 시간", "선택 안 함"]);
   await guide.getByRole("button", { name: "건너뛰기" }).tap();
   await expect(guide).toBeHidden();
   await expect(legend).toHaveCount(0);
@@ -318,11 +325,7 @@ test("휴대폰: 도구 줄·제출 바 문구 한 줄 — 드래그 버튼은 �
   const off = await modeButton(page).evaluate((el) => getComputedStyle(el).backgroundColor);
   await modeButton(page).tap();
   await expect(modeButton(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    page.getByText(
-      "그리드 위에서는 끌어서 고르고, 스크롤은 날짜·시각 줄이나 그리드 밖에서 해 주세요.",
-    ),
-  ).toBeVisible();
+  await expect(page.getByText("화면을 내리려면 칸 바깥을 밀어 주세요")).toBeVisible();
   const on = await modeButton(page).evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(on, "켜짐은 색으로 구분").not.toBe(off);
   await expectToolbarOneLine(page);
@@ -535,10 +538,38 @@ test("데스크톱: 모두의 시간 칸을 누르면 말풍선에 명단(약속
   // 아래 창(시트)이 아니라 누른 칸 옆 말풍선 하나
   await expect(page.locator("[data-people-bubble]")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(1);
-  await expect(page.getByRole("group", { name: "표시 단위" })).toHaveCount(0);
 });
 
-test("데스크톱: 마우스 드래그 중 화면 아래 끝에서 자동 스크롤, 날짜 넘기기·표시 단위 없음", async ({
+// 약속행(사용자 요청): 넓은 화면도 표시 단위를 고를 수 있다. 내 시간·모두의 시간이 같은 단위를 쓴다
+test("데스크톱: 표시 단위 30분·1시간·2시간 — 묶은 칸 클릭, 모두의 시간도 같은 단위", async ({
+  seed,
+  app,
+}) => {
+  test.skip(test.info().project.name === "webkit-mobile", "마우스 데스크톱");
+  const P = await seed.collecting({ members: 0, settings: WEEK });
+  const { page } = await app.open(P, P.hostToken, "방장");
+  await expectInputScreen(page, P.hostNick);
+  const at9 = slotMs(2, "09:00");
+  await expect(unitButton(page, "30분")).toHaveAttribute("aria-pressed", "true");
+
+  await myCell(page, at9).click();
+  await myCell(page, slotMs(2, "09:30")).click();
+  await expect.poll(() => selectedCount(page)).toBe(2);
+
+  await unitButton(page, "2시간").click();
+  await expect(myCell(page, at9), "30분 칸 대신 묶은 칸").toHaveCount(0);
+  await expect(myGroup(page, at9)).toHaveText("일부");
+  await myGroup(page, at9).click();
+  await expect(myGroup(page, at9)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => selectedCount(page)).toBe(4);
+
+  await page.getByRole("tab", { name: "모두의 시간" }).click();
+  await expect(unitButton(page, "2시간")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(`[data-group="${at9}"]`).filter({ visible: true })).toHaveCount(1);
+  await expectNoHScroll(page);
+});
+
+test("데스크톱: 마우스 드래그 중 화면 아래 끝에서 자동 스크롤, 한 주(일~토)씩 넘기기", async ({
   seed,
   app,
 }) => {
@@ -546,15 +577,19 @@ test("데스크톱: 마우스 드래그 중 화면 아래 끝에서 자동 스�
   const P = await seed.collecting({ members: 0, settings: LONG_DAY });
   const { page } = await app.open(P, P.hostToken, "방장");
   await expectInputScreen(page, P.hostNick);
-  // 넓은 화면은 그대로: 모든 날짜, 날짜 넘기기·표시 단위·「?」 없음, 범례는 그리드 위
-  await expect(page.locator("[data-day-range]")).toHaveCount(0);
+  // 넓은 화면도 휴대폰처럼 일~토 한 주씩 넘긴다(약속행, 사용자 요청). 「?」 없음, 범례는 그리드 위
+  await expect(dayRange(page)).toHaveText(weekRangeText(seoulDate(1)));
+  expect(
+    await page.getByRole("button", { name: /하루 전체 선택 또는 해제$/ }).count(),
+  ).toBeLessThanOrEqual(7);
   // 약속행: 「내 가능 시간」 제목·보이는 선택 요약은 없다(요약은 화면 낭독기용으로만)
   await expect(page.locator("[data-selected-slots]")).toHaveText("아직 선택한 시간이 없어요");
   await expect(page.locator("[data-summary-short]")).toBeHidden();
-  await expect(page.getByRole("group", { name: "표시 단위" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "칸 색 안내" })).toBeHidden();
   await expect(page.getByText("지난 시간", { exact: true }).first()).toBeVisible();
+  await showDay(page, seoulDate(7));
   await expect(myCell(page, slotMs(7, "06:00"))).toHaveCount(1);
+  await showDay(page, seoulDate(2));
 
   const start = myCell(page, slotMs(2, "07:00"));
   await start.evaluate((el) => el.scrollIntoView({ block: "start" }));

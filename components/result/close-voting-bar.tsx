@@ -47,6 +47,7 @@ export function CloseVotingConfirm({
   return (
     <ConfirmDialog
       open={open}
+      icon="clock"
       title="지금 응답을 마감할까요?"
       confirmLabel="마감하기"
       busyLabel="마감하는 중…"
@@ -58,7 +59,7 @@ export function CloseVotingConfirm({
         onBack();
       }}
     >
-      <p>마감하면 참여자 모두 더 이상 시간을 바꿀 수 없고, 후보 중에서 일정을 확정할 수 있어요.</p>
+      <p>마감하면 참여자들이 더 이상 시간을 수정할 수 없어요</p>
     </ConfirmDialog>
   );
 }

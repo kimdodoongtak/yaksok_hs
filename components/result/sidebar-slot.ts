@@ -34,7 +34,7 @@ export function useSideClose(): () => void {
 }
 
 // 마감 뒤 방장이 모두의 시간 ★ 칸 말풍선에서 바로 확정을 고른다(약속행). 후보 패널이 받아 확정 창을 연다
-// pickStart = 누른 칸을 품는 가장 이른 시작(확정 창에서 처음 골라 둘 시작). 확정할 수 없는 화면은 null
+// pickStart = 누른 칸을 품는 가장 이른 시작. 확정 창은 이어진 구간 전체가 기본이라 지금은 참고용. 확정할 수 없는 화면은 null
 export type GridConfirmPick = {
   startAt: string;
   latestStartAt: string;

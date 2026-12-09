@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { lockBodyScroll } from "@/lib/ui/scroll-lock";
 
 // 사용법 안내(약속행 코치마크): 화면을 어둡게 덮고 설명할 버튼만 밝게 비춘 뒤, 그 옆에 설명 카드를 띄운다.
 // zeus 화면에 맞춘 단계 — 드래그 버튼·시간표·표시 단위·모두의 시간 탭·제출 버튼.
 // 대상([data-coachmark])이 화면에 없는 단계(예: 마우스 기기의 드래그 버튼)는 건너뛴다.
-// 첫 방문 자동 표시는 하지 않는다 — 도구 줄의 「?」(사용법)를 눌렀을 때만
+// 처음 들어오면 한 번 자동으로 뜨고(availability-board, 참여자·기기별 기억), 그 뒤로는 도구 줄의 「?」(사용법)를 눌렀을 때만
 
 export type CoachStep = { target: string; title: string; description: string; extra?: ReactNode };
 
@@ -19,12 +19,16 @@ type Placement = {
 };
 
 export function Coachmarks({ steps, onClose }: { steps: CoachStep[]; onClose: () => void }) {
-  // 열 때 화면에 있는 대상만 남긴다
-  const [shown] = useState(() =>
-    steps.filter((s) => document.querySelector(`[data-coachmark="${s.target}"]`)),
-  );
+  // 열 때 화면에 있는 대상만 남긴다. 처음 들어오며 자동으로 열릴 때는 시간표가 같은 순간에 그려지므로 한 프레임 뒤에 찾는다
+  const [shown, setShown] = useState<CoachStep[] | null>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      setShown(steps.filter((s) => document.querySelector(`[data-coachmark="${s.target}"]`))),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [steps]);
   const [step, setStep] = useState(0);
-  if (shown.length === 0) return null;
+  if (!shown || shown.length === 0) return null;
   return <CoachDialog steps={shown} step={step} onStep={setStep} onClose={onClose} />;
 }
 
@@ -243,7 +247,7 @@ function CoachDialog({
               <button
                 type="button"
                 onClick={() => onStep(step - 1)}
-                className="min-h-11 min-w-11 rounded-[10px] bg-bg px-2 text-xs font-bold text-sub"
+                className="min-h-11 min-w-11 rounded-control bg-bg px-2 text-xs font-bold text-sub"
               >
                 이전
               </button>
@@ -252,7 +256,7 @@ function CoachDialog({
               ref={next}
               type="button"
               onClick={() => (last ? onClose() : onStep(step + 1))}
-              className="min-h-11 min-w-15 rounded-[10px] bg-blue px-3 text-xs font-bold text-white hover:bg-ink"
+              className="min-h-11 min-w-15 rounded-control bg-blue px-3 text-xs font-bold text-white hover:bg-ink"
             >
               {last ? "시작하기" : "다음"}
             </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type SubmitEvent } from "react";
+import { PinBoxes } from "@/components/common/pin-boxes";
 import { JourneyProgress } from "@/components/common/journey";
 import { Button, FIELD, FieldError, Notice } from "@/components/common/ui";
 import { callApi, writeStorage } from "@/components/create-promise/api";
@@ -126,18 +127,11 @@ export function RegisterHostCard(props: {
           <label htmlFor="pin" className="mb-2 block text-sm font-bold">
             PIN
           </label>
-          <input
-            id="pin"
-            className={INPUT}
-            type="password"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={4}
-            autoComplete="off"
+          <PinBoxes
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-            aria-invalid={errors.pin ? true : undefined}
-            aria-describedby={errors.pin ? "pin-error" : "pin-hint"}
+            onChange={setPin}
+            invalid={!!errors.pin}
+            describedBy={errors.pin ? "pin-error" : "pin-hint"}
           />
           <FieldError id="pin-error" message={errors.pin} />
           <p id="pin-hint" className="mt-2 text-sm text-sub">

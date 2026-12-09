@@ -37,9 +37,10 @@ export class App {
   // 프로젝트(데스크톱·모바일)의 화면 크기·터치 설정을 그대로 쓴다. device는 그 위에 덮어쓴다
   // (예: chromium에서 휴대폰을 흉내 내 CDP로 실제 터치를 보낼 때 — mobile-drag.spec.ts)
   // ip: 이 컨텍스트가 보낼 시험용 IP(기본은 컨텍스트마다 새 값 — 035 레이트 리밋, e2e-env.ts testIp)
+  // autoGuide: 처음 들어오면 뜨는 사용법(약속행)을 그대로 둔다. 기본은 "이미 봤음"으로 처리해 다른 시험을 가리지 않게 한다
   async newContext(
     device: DeviceOptions = {},
-    opts: { ip?: string } = {},
+    opts: { ip?: string; autoGuide?: boolean } = {},
   ): Promise<BrowserContext> {
     const use = this.testInfo.project.use;
     const context = await this.browser.newContext({
@@ -56,6 +57,14 @@ export class App {
       extraHTTPHeaders: { ...bypassHeaders(), "x-forwarded-for": opts.ip ?? testIp() },
       ...device,
     });
+    if (!opts.autoGuide) {
+      await context.addInitScript(() => {
+        const getItem = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (key: string) {
+          return key.startsWith("yaksok:guide-seen:") ? "1" : getItem.call(this, key);
+        };
+      });
+    }
     this.contexts.push(context);
     this.trackLinks(context);
     return context;
@@ -90,8 +99,9 @@ export class App {
     token: string | null,
     label: string,
     device: DeviceOptions = {},
+    opts: { autoGuide?: boolean } = {},
   ): Promise<Person> {
-    const context = await this.newContext(device);
+    const context = await this.newContext(device, opts);
     if (token) await addSession(context, P.promiseId, token);
     const page = await context.newPage();
     this.watch(page, label);

@@ -25,7 +25,7 @@ test("로그인 화면: PIN을 5번 틀리면 맞는 PIN에도 잠금 안내, �
   }
   const { page } = await app.blank("참여자", { ip });
   await page.goto(`/p/${P.inviteToken}`);
-  await page.getByRole("button", { name: "이미 참여했어요 · 다시 로그인" }).click();
+  await page.getByRole("button", { name: "다시 로그인", exact: true }).click();
   await fillAuth(page, m.nickname, "0000", "로그인");
   await expect(alertWith(page, "닉네임 또는 PIN이 맞지 않아요.")).toBeVisible();
 

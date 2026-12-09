@@ -67,6 +67,7 @@ export function MyGrid({
   onCommit,
   onDragActive,
   page,
+  tools = true,
   unit = 1,
   onUnitChange,
   onToggleDay,
@@ -80,6 +81,7 @@ export function MyGrid({
   onCommit: (next: Set<number>) => void;
   onDragActive: (active: boolean) => void;
   page?: DayPage; // 휴대폰 날짜 구간(034). 있으면 도구 줄(표시 단위 + 드래그로 선택)과 nav를 그린다
+  tools?: boolean; // 도구 줄(표시 단위·「?」·드래그) 표시. 넓은 화면은 카드 머리 줄에 표시 단위가 있어 false
   unit?: Unit;
   onUnitChange?: (unit: Unit) => void;
   onToggleDay?: (day: number) => void; // 없으면 하루 토글을 바로 확정
@@ -259,14 +261,14 @@ export function MyGrid({
     ));
   const hintText = selecting && hint === "showing" && (
     <p role="status" className={`text-xs text-ink ${page ? "" : "mt-2"}`}>
-      그리드 위에서는 끌어서 고르고, 스크롤은 날짜·시각 줄이나 그리드 밖에서 해 주세요.
+      화면을 내리려면 칸 바깥을 밀어 주세요
     </p>
   );
 
   return (
     <>
       {page && nav}
-      {page ? (
+      {page && tools ? (
         // 휴대폰 도구 줄: [표시 단위 1개 버튼] [ⓘ 칸 색 안내] ······ [드래그로 선택(zeus 그대로)] → 구분선(약속행)
         // 버튼 수를 줄이려고 단위는 누를 때마다 30분 → 1시간 → 2시간으로 바뀌는 버튼 하나, 안내 한 줄은 뺐다
         <div className="mb-3 border-b border-line pb-3">
@@ -305,6 +307,7 @@ export function MyGrid({
             return (
               <button
                 type="button"
+                data-coachmark="day"
                 className="h-full w-full rounded-field hover:bg-faint"
                 aria-label={`${day.label}(${day.weekday}) 하루 전체 선택 또는 해제`}
                 onClick={() =>
@@ -361,7 +364,15 @@ export function MyGrid({
             }
             const state = stateOf(shown, view);
             const past = state.kind === "past";
-            const linked = state.kind === "all" || state.kind === "some";
+            // 묶은 칸은 전부 고른 칸끼리만 위아래로 잇는다(일부 칸은 안에 작은 블록이 있어 따로 둔다)
+            const allAt = (row: number) =>
+              row >= 0 &&
+              row < groups.length &&
+              stateOf(shown, { day: view.day, row }).kind === "all";
+            const linked = state.kind === "all";
+            const groupBefore = linked && allAt(r - 1);
+            const groupAfter = linked && allAt(r + 1);
+            const groupJoined = JOIN_CLASS[`${groupBefore}-${groupAfter}`];
             return (
               <div className="h-full p-[3px]">
                 <button
@@ -372,13 +383,13 @@ export function MyGrid({
                   }
                   aria-disabled={past || readOnly}
                   aria-label={`${day.label}(${day.weekday}) ${groupRangeLabel(grid, group)}, ${groupStateText(state)}`}
-                  className={`relative flex w-full items-center justify-center overflow-hidden rounded-[9px] border text-xs font-bold ${linked ? joined : "h-full"} ${GROUP_CLASS[state.kind]} ${
+                  className={`relative flex w-full items-center justify-center overflow-hidden rounded-[9px] border text-xs font-bold ${linked ? groupJoined : "h-full"} ${GROUP_CLASS[state.kind]} ${
                     !past && !readOnly && state.kind === "none" ? "hover:bg-blue-soft/60" : ""
                   } ${past || readOnly ? "cursor-default" : "cursor-pointer"}`}
                   {...handlers}
                 >
                   <span className="relative">
-                    <GroupMark state={state} before={before} />
+                    <GroupMark state={state} before={groupBefore} />
                   </span>
                 </button>
               </div>
@@ -398,11 +409,11 @@ const JOIN_CLASS: Record<string, string> = {
   "true-true": "-mt-[3px] h-[calc(100%+6px)] rounded-none border-y-blue-soft",
 };
 
-// 묶은 칸 모양 (034, 약속행 색): 전부 = 연한 파랑 + 체크, 일부 = 고른 자리만 연한 파랑 + n/m,
+// 묶은 칸 모양 (034, 약속행 색): 전부 = 연한 파랑 + 체크, 일부 = 점선 테두리 + 「일부」(사용자 결정: 분수 n/m 대신),
 // 없음 = 빈칸, 전부 지남 = 회색 + —
 const GROUP_CLASS: Record<GroupState["kind"], string> = {
   all: "border-blue-line bg-blue-soft text-blue",
-  some: "border-blue bg-blue-soft text-ink shadow-[inset_0_0_0_1px_var(--color-blue)]", // 일부 선택: zeus 원래 모양(연파랑 + 진한 파랑 테두리 + n/m)
+  some: "border-dashed border-blue-line bg-paper text-blue", // 일부 선택: 점선 테두리 + 「일부」
   none: "border-line bg-paper",
   past: "border-transparent bg-muted text-sub",
 };
@@ -411,8 +422,8 @@ function GroupMark({ state, before }: { state: GroupState; before: boolean }) {
   if (state.kind === "all") return before ? null : <Check className="h-3.5 w-3.5" />;
   if (state.kind === "some")
     return (
-      <span aria-hidden="true">
-        {state.selected}/{state.total}
+      <span aria-hidden="true" className="text-[11px]">
+        일부
       </span>
     );
   if (state.kind === "past") return <span aria-hidden="true">—</span>;
