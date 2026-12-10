@@ -10,6 +10,7 @@ import { callApi, type MyParticipation } from "@/components/create-promise/api";
 import { SessionPanel } from "@/components/leave/leave-panel";
 import { HostMenu } from "@/components/manage/host-menu";
 import { ParticipantListPanel } from "@/components/manage/participant-list";
+import { InviteCopy } from "./invite-copy";
 import { createIntake } from "@/lib/availability/intake";
 import { decidePoll } from "@/lib/availability/poll";
 import { classifyListFailure, type ManageAction } from "@/lib/manage/failure";
@@ -374,6 +375,7 @@ export function PromiseRoom({
                   )}
                 </ScheduleCard>
               )}
+              {stage === 1 && <InviteCopy inviteToken={inviteToken} />}
               <ParticipantListPanel
                 side
                 promiseId={promiseId}

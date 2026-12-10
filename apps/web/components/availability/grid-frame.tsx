@@ -66,10 +66,11 @@ export function GridFrame({
       } ${selecting ? "ring-2 ring-blue/30" : ""}`}
     >
       <div
-        className={`grid ${fit ? "w-full" : "min-w-max [--day-col:7.5rem] lg:[--day-col:3.25rem]"}`}
+        className={`grid ${fit ? "w-full [--time-col:2.25rem] sm:[--time-col:2.75rem]" : "min-w-max [--day-col:7.5rem] lg:[--day-col:3.25rem]"}`}
         style={{
+          // 시각 열: 폰 36px, 넓은 화면 44px — 화면 배율을 줄여 글자가 상대적으로 커져도 칸과 겹치지 않게 여유를 둔다
           gridTemplateColumns: fit
-            ? `2.25rem repeat(${columns}, minmax(0, 1fr))`
+            ? `var(--time-col) repeat(${columns}, minmax(0, 1fr))`
             : `3.75rem repeat(${columns}, minmax(var(--day-col), 1fr))`,
         }}
       >
@@ -92,7 +93,7 @@ export function GridFrame({
         {frameRows.map((row, r) => (
           <Fragment key={row.key}>
             <div
-              className={`sticky left-0 z-10 flex ${rowClass} items-start justify-start bg-paper pt-1 text-xs leading-none text-sub tabular-nums`}
+              className={`sticky left-0 z-10 flex ${rowClass} items-start justify-start bg-paper pt-1 text-xs leading-none whitespace-nowrap text-sub tabular-nums`}
             >
               {row.label && <span>{row.label}</span>}
             </div>
